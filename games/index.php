@@ -25,6 +25,21 @@ $NEED_SESSION = true;
 // $NEED_ADMIN   = false;
 
 // ------------------------
+
+// --- Page metadata -----------------------------------------------------------
+$url        = "/games/index.php";
+$parent_url = "/games";
+$title      = "CfCbazar Games - Play Free Browser Games";
+$template   = "Generic";
+$meta_title = "DIY games we built. DIY-made.";
+$meta_desc  = "Play free browser games on CfCbazar — Squares, Battle Fleet, Typing Speed, Memory Match, Slot Machine, Wheel of Fortune and more.";
+
+// Absolute URL for canonical / share links
+$full_url   = build_full_url($url);
+
+setReturnUrl($url);
+
+// ------------------------
 // System
 // ------------------------
 enforce_https();
@@ -32,14 +47,6 @@ checkSystemFlags();
 if (bootstrap() !== 0) {
     exit(1);
 }
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/games/index.php";
-$parent_url = "/games";
-$title      = "CfCbazar Games - Play Free Browser Games";
-$template   = "Generic";
-$meta_title = "WorkToken Dashboard | Play Free Online Games & Earn Tokens";
-$meta_desc  = "Play free browser games on CfCbazar — Squares, Battle Fleet, Typing Speed, Memory Match, Slot Machine, Wheel of Fortune and more.";
 
 trackVisit(
     slug:      $url,
@@ -60,10 +67,10 @@ render_header($title);
     <div class="container">
 
         <div class="header">
-            <h1>🎮 WorkToken Game Dashboard<?= $email ? ' — ' . htmlspecialchars($email) : '' ?></h1>
+            <h1>DIY Games<?= $email ? ' — ' . htmlspecialchars($email) : '' ?></h1>
         </div>
 
-        <h2 class="page-title">Play Games &amp; Earn Tokens</h2>
+        <h2 class="page-title">DIY games we built. DIY-made. Rewards are a paused extra.</h2>
 
         <div class="search-box" style="margin:20px 0;text-align:center;">
             <input type="text" id="searchInput" placeholder="Search games..."
@@ -91,9 +98,9 @@ render_header($title);
 
         <section class="card"><h2>🎴 Memory Match</h2><p>Flip and match the cards.</p><a href="/games/memory-match/">Play Memory Match</a></section>
 
-        <section class="card"><h2>🎰 Slot Machine</h2><p>Try your luck and earn tokens.</p><a href="/games/slot/index.php">Play Slot Machine</a></section>
+        <section class="card"><h2>🎰 Slot Machine</h2><p>Games we programmed · DIY-made</p><a href="/games/slot/index.php">Play Slot Machine</a></section>
 
-        <section class="card"><h2>🎡 Wheel of Fortune</h2><p>Spin to win or lose tokens.</p><a href="/games/wheel/index.php">Spin the Wheel</a></section>
+        <section class="card"><h2>🎡 Wheel of Fortune</h2><p>Games we programmed · DIY-made</p><a href="/games/wheel/index.php">Spin the Wheel</a></section>
 
         <section class="card"><h2>☠️ Maze Escape</h2><p>Find your way out of the maze.</p><a href="/games/maze/">Play Maze</a></section>
 

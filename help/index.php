@@ -1,65 +1,12 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
 
-//include($_SERVER['DOCUMENT_ROOT'] . "/config.php");
 require_once __DIR__ . '/../includes/reusable.php';
-
 enforce_https();
 
 $articles_file = __DIR__ . "/articles.json";
 $articles = file_exists($articles_file) ? json_decode(file_get_contents($articles_file), true) : [];
 if (!is_array($articles)) $articles = [];
-
-$email = $_SESSION['email'] ?? null;
-$can_edit = false;
-if ($email) {
-    $stmt = $conn->prepare("SELECT status FROM users WHERE email = ?");
-    $stmt->bind_param("s", $email);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $user = $result->fetch_assoc();
-    if ($user && $user['status'] == 1) {
-        $can_edit = true;
-    }
-}
-
-// ==== Handle new article ====
-$message = "";
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    if ($can_edit && isset($_POST['action']) && $_POST['action'] === 'new') {
-        $title = trim($_POST['title']);
-        $content = trim($_POST['content']);
-        $link = trim($_POST['link']);
-        if ($title && $content && $link) {
-            $new_article = [
-                "id" => time(),
-                "title" => $title,
-                "content" => $content,
-                "link" => $link
-            ];
-            array_unshift($articles, $new_article);
-            file_put_contents($articles_file, json_encode($articles, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-            $message = "✅ Article added.";
-        } else {
-            $message = "⚠️ All fields are required.";
-        }
-    }
-
-    // ==== Handle edit ====
-    if ($can_edit && isset($_POST['action']) && $_POST['action'] === 'edit') {
-        $id = intval($_POST['id']);
-        foreach ($articles as &$article) {
-            if ($article['id'] === $id) {
-                $article['title'] = trim($_POST['title']);
-                $article['content'] = trim($_POST['content']);
-                $article['link'] = trim($_POST['link']);
-                break;
-            }
-        }
-        file_put_contents($articles_file, json_encode($articles, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        $message = "✅ Article updated.";
-    }
-}
 ?>
 
 <!DOCTYPE html>
@@ -106,8 +53,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     .card p { color: #555; }
     .card a { display: inline-block; margin-top: 8px; color: #0077cc; text-decoration: underline; }
     #status { text-align: center; font-weight: bold; margin-top: 10px; color: #555; }
-    .edit-form { background: #eef; padding: 10px; margin-top: 10px; border-radius: 6px; }
-    form input, form textarea, form button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #ccc; }
   </style>
 </head>
 <body>
@@ -117,43 +62,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
   <p style="text-align:center; max-width:600px; margin:0 auto; color:#666;">
     Explore guides, FAQs, and troubleshooting tips for CfCbazar storefronts, mining dashboards, and digital assets.
   </p>
+  <p style="text-align:center; margin-top:10px;">
+    <a href="articles_manager.php" style="color:#0077cc; text-decoration:underline;">Manage articles →</a>
+  </p>
 </header>
-
-<?php if ($can_edit): ?>
-<?php if ($message): ?>
-<p style="text-align:center; font-weight:bold; color:green;"><?php echo htmlspecialchars($message); ?></p>
-<?php endif; ?>
-<form method="post" style="max-width:600px; margin:20px auto;">
-  <input type="hidden" name="action" value="new">
-  <input type="text" name="title" placeholder="Article Title" required>
-  <textarea name="content" rows="4" placeholder="Article Content" required></textarea>
-  <input type="url" name="link" placeholder="Link to full guide" required>
-  <button type="submit">Add Article</button>
-</form>
-<?php endif; ?>
 
 <input type="search" id="search-box" placeholder="Search help articles..." aria-label="Search help articles" />
 <div id="status" role="status"></div>
 <main id="articles" aria-live="polite">
   <?php foreach ($articles as $article): ?>
-  <article class="card" id="article<?php echo $article['id'] ?? ''; ?>">
+  <article class="card" id="article<?php echo htmlspecialchars($article['id'] ?? ''); ?>">
     <h3><?php echo htmlspecialchars($article['title']); ?></h3>
     <p><?php echo htmlspecialchars($article['content']); ?></p>
-    <a href="<?php echo htmlspecialchars($article['link']); ?>" target="_blank">Read more</a>
-
-    <?php if ($can_edit): ?>
-    <details class="edit-form">
-      <summary>Edit this article</summary>
-      <form method="post">
-        <input type="hidden" name="action" value="edit">
-        <input type="hidden" name="id" value="<?php echo $article['id'] ?? ''; ?>">
-        <input type="text" name="title" value="<?php echo htmlspecialchars($article['title']); ?>" required>
-        <textarea name="content" rows="3" required><?php echo htmlspecialchars($article['content']); ?></textarea>
-        <input type="url" name="link" value="<?php echo htmlspecialchars($article['link']); ?>" required>
-        <button type="submit">Save Changes</button>
-      </form>
-    </details>
-    <?php endif; ?>
+    <a href="<?php echo htmlspecialchars($article['link']); ?>" target="_blank" rel="noopener">Read more</a>
   </article>
   <?php endforeach; ?>
 </main>
@@ -180,3 +101,5 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
       : '';
   });
 </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+    "events": [
+        "0",
+        "event_1",
+        "event_2",
+        "event_3",
+        "event_4",
+        "event_5",
+        "event_6",
+        "event_7",
+        "event_8",
+        "event_9",
+        "event_a",
+        "event_b",
+        "event_c",
+        "event_d",
+        "event_e",
+        "event_f"
+    ],
+    "actions": [
+        "action_0",
+        "action_1",
+        "action_2",
+        "action_3",
+        "action_4",
+        "action_5",
+        "action_6",
+        "action_7",
+        "action_8",
+        "action_9",
+        "action_a",
+        "action_b",
+        "action_c",
+        "action_d",
+        "action_e",
+        "action_f"
+    ]
+}

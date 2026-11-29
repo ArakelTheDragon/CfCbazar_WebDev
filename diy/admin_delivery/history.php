@@ -108,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             'from_name'   => 'CfCbazar Group'
         ];
 
-        $mailScriptUrl = 'https://cfcbazar.8bit.ca/mail.php';
+        $mailScriptUrl = 'https://cfcbazar.42web.io/mail.php';
         $chMail = curl_init($mailScriptUrl);
         curl_setopt_array($chMail, [
             CURLOPT_POST           => true,

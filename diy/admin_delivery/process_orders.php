@@ -9,14 +9,20 @@
  *   - SKU empty or not found           → use DEFAULT entry
  *   - Item ID is never used as a fallback
  *
- * Also marks each successfully processed order as SHIPPED via Trading API CompleteSale.
+ * Also marks each successfully processed order as SHIPPED via Trading API CompleteSale,
+ * and appends the completed order (keyed by order number) to completed_orders.json
+ * so the customer-facing delivery portal can look it up.
  */
 
 require_once __DIR__ . '/../../config.php';
 
-$tokenFile  = __DIR__ . '/ebay_tokens.json';
-$logFile    = __DIR__ . '/ebay_logs.json';
-$skuMapFile = __DIR__ . '/sku_map.json';
+$tokenFile           = __DIR__ . '/ebay_tokens.json';
+$logFile             = __DIR__ . '/ebay_logs.json';
+$skuMapFile          = __DIR__ . '/sku_map.json';
+$completedOrdersFile = __DIR__ . '/completed_orders.json';   // NEW: keyed by order number
+
+// Alternate delivery portal — shown to buyers in addition to the direct link
+const ALT_DELIVERY_PORTAL = 'https://cfcbazar.cloud-ip.cc/diy/delivery/index.php';
 
 if (!file_exists($tokenFile)) {
     exit("OAuth tokens file (ebay_tokens.json) not found. Please authenticate via index.php first.");
@@ -34,14 +40,14 @@ function loadSkuMap(string $path): array {
     if (!file_exists($path)) {
         return ['DEFAULT' => [
             'name' => 'CfCbazar Digital Guide',
-            'link' => 'https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf',
+            'link' => 'https://cfcbazar.cloud-ip.cc/downloads/ebook_secure_link.pdf',
         ]];
     }
     $raw = json_decode(file_get_contents($path), true);
     if (!is_array($raw)) {
         return ['DEFAULT' => [
             'name' => 'CfCbazar Digital Guide',
-            'link' => 'https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf',
+            'link' => 'https://cfcbazar.cloud-ip.cc/downloads/ebook_secure_link.pdf',
         ]];
     }
 
@@ -60,7 +66,7 @@ function loadSkuMap(string $path): array {
     if (!isset($normalized['DEFAULT'])) {
         $normalized['DEFAULT'] = [
             'name' => 'CfCbazar Digital Guide',
-            'link' => 'https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf',
+            'link' => 'https://cfcbazar.cloud-ip.cc/downloads/ebook_secure_link.pdf',
         ];
     }
     return $normalized;
@@ -127,7 +133,6 @@ function getValidOAuthToken($tokenData, $tokenFile, $eBayAppID, $eBayCertID) {
 
 /**
  * Mark an eBay order as shipped via Trading API CompleteSale.
- * Returns true on Ack=Success (or Ack=Warning with no errors), false otherwise.
  */
 function markOrderShipped(
     string $orderId,
@@ -184,11 +189,9 @@ function markOrderShipped(
     $ack = (string)($parsed->Ack ?? '');
 
     if ($ack === 'Success' || $ack === 'Warning') {
-        // Even on Warning, if no Errors block is present, consider it shipped.
         if (isset($parsed->Errors)) {
             $msg = (string)($parsed->Errors->LongMessage ?? $parsed->Errors->ShortMessage ?? 'unknown');
             error_log("[process_orders] CompleteSale warning for order {$orderId}: {$msg}");
-            // Ack=Warning with Errors: still counts as shipped on eBay; log but do not fail.
         }
         return true;
     }
@@ -196,6 +199,38 @@ function markOrderShipped(
     $errMsg = (string)($parsed->Errors->LongMessage ?? $parsed->Errors->ShortMessage ?? 'unknown');
     error_log("[process_orders] CompleteSale Ack='{$ack}' for order {$orderId}: {$errMsg}");
     return false;
+}
+
+/**
+ * Append/update an order in completed_orders.json (object keyed by order number).
+ * Returns true on success.
+ */
+function recordCompletedOrder(
+    string $file,
+    string $orderId,
+    string $sku,
+    string $bookName,
+    string $downloadLink,
+    string $matchedBy
+): bool {
+    $all = [];
+    if (file_exists($file)) {
+        $raw = json_decode(file_get_contents($file), true);
+        if (is_array($raw)) $all = $raw;
+    }
+
+    // Object is keyed by order number for O(1) lookup by the delivery portal
+    $all[$orderId] = [
+        'order_id'      => $orderId,
+        'sku'           => $sku,
+        'book_name'     => $bookName,
+        'download_link' => $downloadLink,
+        'matched_by'    => $matchedBy,
+        'completed_at'  => date('Y-m-d H:i:s'),
+    ];
+
+    $json = json_encode($all, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    return file_put_contents($file, $json, LOCK_EX) !== false;
 }
 
 $accessToken = getValidOAuthToken($tokenData, $tokenFile, $eBayAppID, $eBayCertID);
@@ -247,9 +282,17 @@ if ($curlErr !== '' || $httpCode !== 200) {
     exit("GetOrders Request Failed: HTTP {$httpCode} - {$curlErr}");
 }
 
+// Existing audit log
 $logs = file_exists($logFile) ? json_decode(file_get_contents($logFile), true) : [];
 if (!is_array($logs)) $logs = [];
 $processedOrderIds = array_column($logs, 'order_id');
+
+// Completed orders index (keyed by order number) used by the delivery portal
+$completedOrders = [];
+if (file_exists($completedOrdersFile)) {
+    $raw = json_decode(file_get_contents($completedOrdersFile), true);
+    if (is_array($raw)) $completedOrders = $raw;
+}
 
 libxml_use_internal_errors(true);
 $xml = simplexml_load_string($response);
@@ -259,12 +302,13 @@ if ($xml === false) {
 
 $orders  = $xml->OrderArray->Order ?? [];
 $updated = false;
+$completedUpdated = false;
 
 $mailScriptUrl = ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http")
     . "://" . $_SERVER['HTTP_HOST']
     . dirname(dirname(dirname($_SERVER['PHP_SELF']))) . '/mail.php';
 if (!filter_var($mailScriptUrl, FILTER_VALIDATE_URL)) {
-    $mailScriptUrl = 'https://cfcbazar.8bit.ca/mail.php';
+    $mailScriptUrl = 'https://cfcbazar.cloud-ip.cc/mail.php';
 }
 
 foreach ($orders as $order) {
@@ -280,14 +324,14 @@ foreach ($orders as $order) {
     $taxesPaid   = (string)($order->ShippingDetails->SalesTax->SalesTaxAmount ?? '0.00');
     $netValue    = number_format((float)$itemPrice - (float)$taxesPaid, 2, '.', '');
 
-    if (in_array($orderId, $processedOrderIds, true)) {
+    // Skip if already in EITHER audit log or completed_orders index
+    if (in_array($orderId, $processedOrderIds, true) || isset($completedOrders[$orderId])) {
         continue;
     }
 
     $rawBuyerEmail      = (string)($transaction->Buyer->Email ?? 'N/A');
     $deliveryBuyerEmail = $rawBuyerEmail;
 
-    // eBay masks buyer emails for most orders; send to admin so nothing is lost.
     if (empty($deliveryBuyerEmail)
         || strpos($deliveryBuyerEmail, 'invalid') !== false
         || strpos($deliveryBuyerEmail, 'ebay.com') !== false) {
@@ -310,7 +354,9 @@ foreach ($orders as $order) {
     $buyerEmailMessage = "Thank you for your purchase from CfCbazar Group!\n\n"
         . "You can download your digital guide ({$bookName}) here:\n"
         . $downloadLink . "\n\n"
-        . "If you have any questions or experience issues downloading, feel free to reply directly to this email.";
+        . "You can also download by typing in the order number here: " . ALT_DELIVERY_PORTAL . "\n"
+        . "Your order number is: " . $orderId . "\n\n"
+        . "If you have any questions or experience issues downloading, feel free to send a message on eBay under your order ID.";
 
     $chMail = curl_init($mailScriptUrl);
     curl_setopt_array($chMail, [
@@ -352,7 +398,8 @@ foreach ($orders as $order) {
         . "Taxes: " . $taxesPaid . " " . $currency . "\n"
         . "Total Order Price: " . $totalPrice . " " . $currency . "\n"
         . "Estimated Net Value: " . $netValue . " " . $currency . "\n\n"
-        . "Download Link Sent: " . $downloadLink;
+        . "Download Link Sent: " . $downloadLink . "\n"
+        . "Alternate Delivery Portal: " . ALT_DELIVERY_PORTAL;
 
     $chMailAdmin = curl_init($mailScriptUrl);
     curl_setopt_array($chMailAdmin, [
@@ -392,6 +439,7 @@ foreach ($orders as $order) {
 
     // Only record locally if BOTH emails succeeded AND eBay confirmed shipped.
     if ($allSentSuccessfully && $shippedOk) {
+        // 3a. Append to audit log (unchanged)
         $logs[] = [
             'order_id'     => $orderId,
             'item_sku'     => $itemSku,
@@ -407,6 +455,21 @@ foreach ($orders as $order) {
         ];
         $processedOrderIds[] = $orderId;
         $updated = true;
+
+        // 3b. Record in completed_orders.json (keyed by order number) — NEW
+        if (recordCompletedOrder(
+            $completedOrdersFile,
+            $orderId,
+            $itemSku,
+            $bookName,
+            $downloadLink,
+            $matchedBy
+        )) {
+            $completedOrders[$orderId] = true; // in-memory guard so loop skips duplicates
+            $completedUpdated = true;
+        } else {
+            error_log("[process_orders] Failed to write completed_orders.json for order {$orderId}.");
+        }
     }
 }
 

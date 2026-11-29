@@ -1,0 +1,40 @@
+{
+    "version": "2.0.0-8in8out",
+    "input_bits": 8,
+    "output_bits": 8,
+    "max_states": 256,
+    "total_updates": 3,
+    "updated_at": "2026-11-28T17:17:47+00:00",
+    "state_mappings": {
+        "00000101": {
+            "in_dec": 5,
+            "out_bits": "01000001",
+            "out_hex": "41",
+            "out_dec": 65,
+            "char": "A",
+            "updates": 1,
+            "confidence": 0.65,
+            "updated_at": "2026-11-28T17:00:44+00:00"
+        },
+        "01000001": {
+            "in_dec": 65,
+            "out_bits": "01000010",
+            "out_hex": "42",
+            "out_dec": 66,
+            "char": "B",
+            "updates": 1,
+            "confidence": 0.65,
+            "updated_at": "2026-11-28T17:01:58+00:00"
+        },
+        "00000110": {
+            "in_dec": 6,
+            "out_bits": "01000000",
+            "out_hex": "40",
+            "out_dec": 64,
+            "char": "@",
+            "updates": 1,
+            "confidence": 0.65,
+            "updated_at": "2026-11-28T17:17:47+00:00"
+        }
+    }
+}

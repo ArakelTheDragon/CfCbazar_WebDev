@@ -1,0 +1,2407 @@
+<?php
+// /diy/admin_ai/index.php — beam model only; applies via management API
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
+// ------------------------
+// Load reusable functions
+// ------------------------
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (file_exists($reusablePath)) {
+    require_once $reusablePath;
+} else {
+    die("Error: /includes/reusable.php library missing.");
+}
+
+// ------------------------
+// Settings
+// ------------------------
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+// Admin-only page. settings_global.php defaults $NEED_ADMIN to false;
+// bootstrap() in utils.php redirects anyone whose status is not 1.
+$NEED_SESSION = true;
+$NEED_LOGIN   = true;
+$NEED_CART    = false;
+$NEED_ADMIN   = true;
+//   $OllamaKey    = '...';
+// Optional:
+//   $AI_SCAN_ROOT       = '/var/www/site';
+//   $AI_BACKUP_DIR      = __DIR__ . '/.ai_backups';
+//   $AI_PENDING_DIR     = sys_get_temp_dir() . '/ai_pending';
+//   $AI_MAX_READ        = 12;
+//   $AI_MAX_BYTES       = 120000;
+//   $AI_MAX_CHANGES     = 6;
+//   $AI_MAX_OUTPUT_TOKENS = 16384;  // num_predict for JSON phases
+//   $AI_JSON_RETRIES    = 2;
+//   $AI_CHUNK_SIZE      = 3;        // pages per analysis AI call
+
+// ------------------------
+// System
+// ------------------------
+enforce_https();
+checkSystemFlags();
+
+$isApiRequest     = isset($_GET['api']) && $_GET['api'] === '1';
+$isRewriteRequest = isset($_GET['api']) && $_GET['api'] === 'rewrite';
+$isAgentRequest   = isset($_GET['api']) && $_GET['api'] === 'agent';
+$isApplyRequest   = isset($_GET['api']) && $_GET['api'] === 'apply';
+$isAnyApi         = $isApiRequest || $isRewriteRequest || $isAgentRequest || $isApplyRequest;
+
+// Gate before any API headers so login/admin redirects from bootstrap() can run.
+if (bootstrap() !== 0) {
+    if ($isAnyApi && !headers_sent()) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok' => false,
+            'error' => [
+                'code'    => 'FORBIDDEN',
+                'message' => 'Admin login required.',
+                'details' => [],
+            ],
+        ]);
+    }
+    exit;
+}
+
+if ($isAnyApi) {
+    ini_set('display_errors', '0');
+    ini_set('display_startup_errors', '0');
+    ini_set('log_errors', '1');
+    ob_start();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    @set_time_limit(1800);
+    @ini_set('memory_limit', '512M');
+
+    register_shutdown_function(function () {
+        $err = error_get_last();
+        if ($err && in_array($err['type'],
+                [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            if (!headers_sent()) {
+                http_response_code(500);
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo json_encode([
+                'ok' => false,
+                'error' => [
+                    'code'    => 'FATAL',
+                    'message' => 'Fatal server error.',
+                    'details' => ['php_error' => $err['message']],
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+    });
+}
+
+// Key fallback
+if (!isset($OllamaKey) || !is_string($OllamaKey) || trim($OllamaKey) === '') {
+    foreach ([__DIR__ . '/../../config.php', __DIR__ . '/config.php'] as $cfg) {
+        if (file_exists($cfg)) { require_once $cfg; break; }
+    }
+}
+
+/* =========================================================================
+   CONFIG
+   ========================================================================= */
+$AI_SCAN_ROOT         = rtrim($AI_SCAN_ROOT         ?? ($_SERVER['DOCUMENT_ROOT'] ?? __DIR__), '/\\');
+$AI_BACKUP_DIR        = rtrim($AI_BACKUP_DIR        ?? (__DIR__ . '/.ai_backups'), '/\\');
+$AI_PENDING_DIR       = rtrim($AI_PENDING_DIR       ?? (sys_get_temp_dir() . '/ai_pending'), '/\\');
+$AI_MAX_READ          = $AI_MAX_READ          ?? 12;
+$AI_MAX_BYTES         = $AI_MAX_BYTES         ?? 120000;
+$AI_MAX_CHANGES       = $AI_MAX_CHANGES       ?? 6;
+$AI_MAX_OUTPUT_TOKENS = $AI_MAX_OUTPUT_TOKENS ?? 16384;
+$AI_JSON_RETRIES      = $AI_JSON_RETRIES      ?? 2;
+$AI_CHUNK_SIZE        = $AI_CHUNK_SIZE        ?? 3;
+$AI_BEAM_CHUNK_CHARS  = $AI_BEAM_CHUNK_CHARS  ?? 6000;  // max chars sent to beam per call
+$AI_MEMORY_FILE       = $AI_MEMORY_FILE       ?? (__DIR__ . '/memory.json');
+$AI_MEMORY_MAX_NOTES  = $AI_MEMORY_MAX_NOTES  ?? 24;
+$AI_MEMORY_NOTE_CHARS = $AI_MEMORY_NOTE_CHARS ?? 400;
+$AI_MEMORY_CONTEXT    = $AI_MEMORY_CONTEXT    ?? 3500;  // memory chars injected into the answer call
+$AI_ALLOWED_EXTS      = $AI_ALLOWED_EXTS      ?? ['php', 'html', 'htm', 'md'];
+$AI_SKIP_PATTERNS     = $AI_SKIP_PATTERNS     ?? [
+    '#(^|/)\.#',
+    '#^/(vendor|node_modules|includes|assets|\.ai_backups)/#',
+    '#^/(config\.php|includes/settings_local\.php|includes/settings_global\.php)$#',
+    '#diy/ai/index\.php$#',
+    '#memory\.json$#',
+];
+
+/** Only the beam model is allowed on this portal. */
+$AI_ALLOWED_MODEL = 'beam';
+
+/**
+ * Resolve management API key from config ($APIMANAGEMENT).
+ */
+function ai_management_key(): string {
+    if (isset($GLOBALS['APIMANAGEMENT']) && is_string($GLOBALS['APIMANAGEMENT']) && $GLOBALS['APIMANAGEMENT'] !== '') {
+        return $GLOBALS['APIMANAGEMENT'];
+    }
+    if (defined('APIMANAGEMENT') && is_string(APIMANAGEMENT) && APIMANAGEMENT !== '') {
+        return APIMANAGEMENT;
+    }
+    return '';
+}
+
+/**
+ * Write a site-relative file via /system/management_api.php.
+ * @return array{ok:bool,error?:string,message?:string}
+ */
+function ai_management_write(string $relPath, string $content): array {
+    $apiKey = ai_management_key();
+    if ($apiKey === '') {
+        return ['ok' => false, 'error' => 'Management API key ($APIMANAGEMENT) is not configured.'];
+    }
+    $relPath = ltrim(str_replace('\\', '/', $relPath), '/');
+    $base = defined('SITE_URL') ? rtrim((string) SITE_URL, '/') : '';
+    if ($base === '' && !empty($_SERVER['HTTP_HOST'])) {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $base = $scheme . '://' . $_SERVER['HTTP_HOST'];
+    }
+    if ($base === '') {
+        return ['ok' => false, 'error' => 'SITE_URL is not set; cannot call management API.'];
+    }
+    $url = $base . '/system/management_api.php';
+    $post = http_build_query([
+        'action'  => 'write',
+        'path'    => $relPath,
+        'api_key' => $apiKey,
+        'content' => $content,
+    ]);
+    $ch = curl_init($url);
+    if ($ch === false) {
+        return ['ok' => false, 'error' => 'Could not init management API request.'];
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $post,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_SSL_VERIFYPEER => true,
+    ]);
+    $response = curl_exec($ch);
+    $err      = curl_error($ch);
+    $code     = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($response === false) {
+        return ['ok' => false, 'error' => 'Management API request failed: ' . $err];
+    }
+    $data = json_decode((string) $response, true);
+    if ($code !== 200 || !is_array($data) || empty($data['success'])) {
+        $msg = is_array($data) ? (string) ($data['error'] ?? $response) : (string) $response;
+        return ['ok' => false, 'error' => 'Management API write failed (' . $code . '): ' . substr($msg, 0, 500)];
+    }
+    return ['ok' => true, 'message' => (string) ($data['message'] ?? 'written')];
+}
+
+function ai_force_beam_model(string $model): string {
+    global $AI_ALLOWED_MODEL;
+    return $AI_ALLOWED_MODEL;
+}
+
+/* =========================================================================
+   RESPONSE HELPERS — all API responses are structured JSON
+   ========================================================================= */
+
+function ollama_json_send(array $data, int $status = 200): void {
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+
+    if (!isset($data['ok'])) {
+        $data['ok'] = !isset($data['error']);
+    }
+
+    if (!headers_sent()) {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+    }
+
+    $encoded = json_encode($data,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+    if ($encoded === false) {
+        if (!headers_sent()) http_response_code(500);
+        echo json_encode([
+            'ok' => false,
+            'error' => [
+                'code'    => 'RESPONSE_ENCODE_FAILED',
+                'message' => 'Response encoding failed: ' . json_last_error_msg(),
+                'details' => [],
+            ],
+        ], JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
+
+    echo $encoded;
+    exit;
+}
+
+/**
+ * Emit a structured error response.
+ *
+ *   { "ok": false, "error": { "code": "...", "message": "...", "details": {...} } }
+ */
+function ollama_respond_error(int $status, string $message, array $details = [], string $code = ''): void {
+    if ($code === '') {
+        $map = [
+            400 => 'BAD_REQUEST',
+            404 => 'NOT_FOUND',
+            405 => 'METHOD_NOT_ALLOWED',
+            409 => 'CONFLICT',
+            413 => 'PAYLOAD_TOO_LARGE',
+            415 => 'UNSUPPORTED_MEDIA_TYPE',
+            422 => 'UNPROCESSABLE',
+            500 => 'SERVER_ERROR',
+            502 => 'UPSTREAM_ERROR',
+            504 => 'UPSTREAM_TIMEOUT',
+        ];
+        $code = $map[$status] ?? ('HTTP_' . $status);
+    }
+    ollama_json_send([
+        'error' => [
+            'code'    => $code,
+            'message' => $message,
+            'details' => $details,
+        ],
+    ], $status);
+}
+
+function ollama_ensure_ready($key): string {
+    if (!is_string($key) || trim($key) === '') {
+        error_log('Ollama API key is missing or empty.');
+        ollama_respond_error(500, 'API configuration is unavailable.', [], 'AI_KEY_MISSING');
+    }
+    if (!function_exists('curl_init')) {
+        error_log('PHP cURL extension is unavailable.');
+        ollama_respond_error(500, 'Server HTTP client is unavailable.', [], 'CURL_MISSING');
+    }
+    return trim($key);
+}
+
+function ollama_read_input(): array {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        header('Allow: POST');
+        ollama_respond_error(405, 'POST requests are required.');
+    }
+    $ct = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+    if ($ct === 'application/json') {
+        $raw   = file_get_contents('php://input');
+        $input = json_decode($raw === false ? '' : $raw, true);
+        if (!is_array($input)) {
+            ollama_respond_error(400, 'Invalid JSON request body.', [
+                'json_error' => json_last_error_msg(),
+            ]);
+        }
+        return $input;
+    }
+    if ($ct === 'application/x-www-form-urlencoded' || $ct === 'multipart/form-data') {
+        return $_POST;
+    }
+    ollama_respond_error(415, 'Use application/json or form-encoded data.', [
+        'received_content_type' => $ct,
+    ]);
+    return [];
+}
+
+/* =========================================================================
+   OLLAMA CALL
+   ========================================================================= */
+
+function ollama_call_api(string $key, string $model, string $prompt,
+                         ?string $system = null, array $opts = []): array {
+    $payload = ['model' => $model, 'prompt' => $prompt, 'stream' => false];
+    if ($system !== null && $system !== '') $payload['system'] = $system;
+
+    // Merge optional extras: format, options, temperature…
+    foreach ($opts as $k => $v) {
+        $payload[$k] = $v;
+    }
+
+    $json = json_encode($payload,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($json === false) {
+        ollama_respond_error(400, 'Could not encode the AI request.', [
+            'json_error' => json_last_error_msg(),
+        ]);
+    }
+
+    $ch = curl_init('https://ollama.com/api/generate');
+    if ($ch === false) {
+        error_log('Could not init Ollama cURL.');
+        ollama_respond_error(500, 'Could not initialize the AI request.', [], 'CURL_INIT_FAILED');
+    }
+
+    $timeout = $opts['_timeout'] ?? 600;
+    unset($payload['_timeout']);
+
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $json,
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+    ]);
+    $response = curl_exec($ch);
+    $err      = curl_error($ch);
+    $code     = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false) {
+        error_log('Ollama cURL error: ' . $err);
+        ollama_respond_error(502, 'Could not connect to the AI service.', [
+            'curl_error' => $err,
+            'timeout'    => $timeout,
+        ], 'AI_TIMEOUT');
+    }
+    if ($code !== 200) {
+        error_log('Ollama HTTP status ' . $code);
+        ollama_respond_error(502, 'The AI service returned an error.', [
+            'upstream_status' => $code,
+            'upstream_body'   => substr((string)$response, 0, 2000),
+        ], 'AI_UPSTREAM');
+    }
+    $result = json_decode($response, true);
+    if (!is_array($result) || !isset($result['response']) || !is_string($result['response'])) {
+        error_log('Ollama returned invalid JSON.');
+        ollama_respond_error(502, 'Invalid response envelope from the AI service.', [
+            'raw_excerpt' => substr((string)$response, 0, 2000),
+        ], 'AI_BAD_ENVELOPE');
+    }
+    return $result;
+}
+
+/** Ollama call in JSON mode (format:json) with a bounded num_predict. */
+function ollama_call_json_api(string $key, string $model, string $prompt,
+                              ?string $system = null, int $numPredict = 16384,
+                              int $timeout = 600): array {
+    return ollama_call_api($key, $model, $prompt, $system, [
+        'format'   => 'json',
+        'options'  => [
+            'num_predict' => $numPredict,
+            'temperature' => 0.2,
+        ],
+        '_timeout' => $timeout,
+    ]);
+}
+
+
+/**
+ * Hard cap so a single beam request stays small.
+ */
+function ai_chunk_text(string $text, int $max): string {
+    if ($max < 1) return '';
+    if (strlen($text) <= $max) return $text;
+    return substr($text, 0, $max) . "\n[chunk truncated]";
+}
+
+function ai_memory_default(): array {
+    return ['updated' => null, 'notes' => []];
+}
+
+function ai_memory_load(string $path): array {
+    if (!is_file($path)) return ai_memory_default();
+    $raw = @file_get_contents($path);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($data) || !isset($data['notes']) || !is_array($data['notes'])) {
+        return ai_memory_default();
+    }
+    return $data;
+}
+
+function ai_memory_save(string $path, array $data): bool {
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return false;
+    }
+    $fh = @fopen($path, 'c+');
+    if ($fh === false) return false;
+    if (!flock($fh, LOCK_EX)) { fclose($fh); return false; }
+    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($json === false) { flock($fh, LOCK_UN); fclose($fh); return false; }
+    ftruncate($fh, 0);
+    rewind($fh);
+    $ok = fwrite($fh, $json) !== false;
+    fflush($fh);
+    flock($fh, LOCK_UN);
+    fclose($fh);
+    return $ok;
+}
+
+function ai_memory_context(array $memory, int $maxChars): string {
+    $lines = [];
+    $notes = $memory['notes'] ?? [];
+    if (!is_array($notes)) return '';
+    foreach (array_reverse($notes) as $note) {
+        if (!is_array($note)) continue;
+        $s = trim((string)($note['summary'] ?? ''));
+        if ($s === '') continue;
+        $line = '- ' . $s;
+        $lines[] = $line;
+    }
+    $lines = array_reverse($lines);
+    return ai_chunk_text(implode("\n", $lines), $maxChars);
+}
+
+/**
+ * Two beam calls at once. Returns name => ['ok'=>bool, 'result'=>array|null, 'error'=>string|null].
+ * Does not abort the other call if one fails.
+ */
+function ollama_call_parallel(string $key, array $jobs): array {
+    $mh = curl_multi_init();
+    if ($mh === false) {
+        return array_fill_keys(array_keys($jobs), ['ok' => false, 'result' => null, 'error' => 'curl_multi_init failed']);
+    }
+    $handles = [];
+    foreach ($jobs as $name => $payload) {
+        $timeout = (int)($payload['_timeout'] ?? 180);
+        unset($payload['_timeout']);
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $ch = curl_init('https://ollama.com/api/generate');
+        if ($ch === false || $json === false) {
+            $handles[$name] = null;
+            continue;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $json,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $key,
+            ],
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => $timeout,
+        ]);
+        curl_multi_add_handle($mh, $ch);
+        $handles[$name] = $ch;
+    }
+    $running = 0;
+    do {
+        $status = curl_multi_exec($mh, $running);
+        if ($running) curl_multi_select($mh, 1.0);
+    } while ($running && $status === CURLM_OK);
+
+    $out = [];
+    foreach ($handles as $name => $ch) {
+        if ($ch === null) {
+            $out[$name] = ['ok' => false, 'result' => null, 'error' => 'could not start request'];
+            continue;
+        }
+        $response = curl_multi_getcontent($ch);
+        $err = curl_error($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+        if ($response === false || $response === null || $response === '') {
+            $out[$name] = ['ok' => false, 'result' => null, 'error' => $err !== '' ? $err : 'empty response'];
+            continue;
+        }
+        $decoded = json_decode($response, true);
+        if ($code !== 200 || !is_array($decoded) || !isset($decoded['response']) || !is_string($decoded['response'])) {
+            $out[$name] = [
+                'ok' => false,
+                'result' => null,
+                'error' => 'HTTP ' . $code . ' ' . substr((string)$response, 0, 300),
+            ];
+            continue;
+        }
+        $out[$name] = ['ok' => true, 'result' => $decoded, 'error' => null];
+    }
+    curl_multi_close($mh);
+    return $out;
+}
+
+/* =========================================================================
+   AI JSON PARSING
+   ========================================================================= */
+
+/**
+ * Best-effort extraction of a JSON object from an AI response.
+ * Populates $reason with the failure cause when returning null.
+ */
+function ai_extract_json(string $text, ?string &$reason = null): ?array {
+    $reason = null;
+    $text = trim($text);
+    if ($text === '') { $reason = 'empty response'; return null; }
+
+    // Strip UTF-8 BOM
+    $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+
+    // Remove control chars that json_decode rejects (keeps \t \n \r)
+    $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $text);
+
+    // Unwrap a single markdown fence, if present
+    if (preg_match('/^```(?:json)?\s*(.*?)\s*```$/is', $text, $m)) {
+        $text = $m[1];
+    }
+
+    // Direct parse
+    $decoded = json_decode($text, true);
+    if (is_array($decoded)) return $decoded;
+    $reason = 'json_decode: ' . json_last_error_msg();
+
+    // Fallback: extract outermost {...}
+    $start = strpos($text, '{');
+    $end   = strrpos($text, '}');
+    if ($start === false || $end === false || $end < $start) {
+        $reason .= '; no {…} block found';
+        return null;
+    }
+
+    $candidate = substr($text, $start, $end - $start + 1);
+    $decoded   = json_decode($candidate, true);
+    if (is_array($decoded)) return $decoded;
+
+    // Try removing trailing commas before } or ] (very common AI mistake)
+    $fixed   = preg_replace('/,(\s*[}\]])/', '$1', $candidate);
+    $decoded = json_decode($fixed, true);
+    if (is_array($decoded)) return $decoded;
+
+    $reason .= '; fallback also failed: ' . json_last_error_msg();
+
+    // Truncation heuristic
+    if (strlen($text) > 100 && !preg_match('/[}\]]\s*$/', $text)) {
+        $reason .= '; response appears truncated';
+    }
+    return null;
+}
+
+/**
+ * Ask Ollama for a JSON object, retry once (or $retries) on parse/shape failure,
+ * and return the parsed array on success. Emits a structured error on total failure.
+ *
+ * @param callable $validator  fn(array $parsed): ?string — return error string if shape invalid
+ * @param string   $phase      'plan' | 'analysis' | …
+ */
+function ai_call_json_with_retry(
+    string $key,
+    string $model,
+    string $prompt,
+    string $system,
+    string $phase,
+    callable $validator,
+    int $retries,
+    ?int $numPredictOverride = null,
+    int $callTimeout = 45
+): array {
+    $attempts     = [];
+    $lastRaw      = '';
+    $lastReason   = '';
+    $numPredict   = $numPredictOverride ?? ($GLOBALS['AI_MAX_OUTPUT_TOKENS'] ?? 8192);
+
+    for ($i = 0; $i <= $retries; $i++) {
+        $sys = $system;
+        if ($i > 0) {
+            $sys .= "\n\nCRITICAL RETRY: Your previous response failed validation. Reason: {$lastReason}.\n"
+                  . "Respond with ONLY one valid JSON object. The very first character must be '{' "
+                  . "and the very last must be '}'. No prose, no markdown fences, no explanations.";
+        }
+
+        $r = ollama_call_json_api($key, $model, $prompt, $sys, $numPredict, $callTimeout);
+        $lastRaw = $r['response'];
+        $reason  = null;
+        $parsed  = ai_extract_json($lastRaw, $reason);
+
+        $validationErr = null;
+        if ($parsed === null) {
+            $validationErr = 'json_parse_failed: ' . ($reason ?? 'unknown');
+        } else {
+            $validationErr = $validator($parsed);
+        }
+
+        $attempts[] = [
+            'attempt'    => $i + 1,
+            'raw_length' => strlen($lastRaw),
+            'error'      => $validationErr,
+        ];
+
+        if ($validationErr === null) {
+            return ['parsed' => $parsed, 'raw' => $lastRaw, 'attempts' => $attempts];
+        }
+        $lastReason = $validationErr;
+    }
+
+    // Total failure — assemble a rich structured error
+    $hint = 'This portal uses the beam model only. Retry or simplify the request.';
+    if (preg_match('/truncated|no \{…\} block/i', $lastReason) ||
+        (strlen($lastRaw) > 100 && !preg_match('/[}\]]\s*$/', $lastRaw))) {
+        $hint = 'The AI response appears truncated. Pages are analysed in chunks; '
+              . 'narrow the goal, or raise $AI_MAX_OUTPUT_TOKENS / lower $AI_CHUNK_SIZE.';
+    }
+
+    ollama_respond_error(502, "AI returned an unusable {$phase}.", [
+        'phase'          => $phase,
+        'model'          => $model,
+        'reason'         => $lastReason,
+        'raw_length'     => strlen($lastRaw),
+        'raw_excerpt'    => substr($lastRaw, 0, 4000),
+        'raw_tail'       => substr($lastRaw, max(0, strlen($lastRaw) - 400)),
+        'attempts'       => $attempts,
+        'num_predict'    => $numPredict,
+        'hint'           => $hint,
+    ], 'AI_BAD_' . strtoupper($phase));
+
+    // Unreachable
+    return [];
+}
+
+/* =========================================================================
+   PATH / FILESYSTEM HELPERS
+   ========================================================================= */
+
+function ai_resolve_path(string $root, string $relPath, bool $allowCreate = false): string {
+    $relPath = trim($relPath);
+    if ($relPath === '') throw new Exception('Empty path.');
+
+    $relPath = str_replace('\\', '/', $relPath);
+
+    if ($relPath[0] === '/' || preg_match('#^[a-zA-Z]:/#', $relPath)) {
+        throw new Exception('Absolute paths are not allowed.');
+    }
+    if (preg_match('#(^|/)\.\.(/|$)#', $relPath)) {
+        throw new Exception('Path traversal is not allowed.');
+    }
+
+    $rootReal = realpath($root);
+    if ($rootReal === false) throw new Exception('Site root is not accessible.');
+
+    $abs = $rootReal . '/' . ltrim($relPath, '/');
+    $dir = dirname($abs);
+
+    if (file_exists($abs)) {
+        $absReal = realpath($abs);
+        if ($absReal === false || strpos($absReal . '/', $rootReal . '/') !== 0) {
+            throw new Exception('Resolved path escapes the site root.');
+        }
+        return $absReal;
+    }
+
+    if (!$allowCreate) {
+        throw new Exception('File does not exist: ' . $relPath);
+    }
+
+    $dirReal = realpath($dir);
+    if ($dirReal === false) {
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+            throw new Exception('Could not create parent directory for: ' . $relPath);
+        }
+        $dirReal = realpath($dir);
+    }
+    if ($dirReal === false || strpos($dirReal . '/', $rootReal . '/') !== 0) {
+        throw new Exception('Parent directory escapes the site root.');
+    }
+    return $abs;
+}
+
+function ai_scan_files(string $root, array $allowedExts, array $skipPatterns, int $maxDepth = 6): array {
+    $out = [];
+    if (!is_dir($root)) return $out;
+
+    set_error_handler(static function () { return true; });
+    try {
+        $iter = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
+        $iter->setMaxDepth($maxDepth);
+
+        foreach ($iter as $file) {
+            if (!$file->isFile()) continue;
+            $ext = strtolower($file->getExtension());
+            if (!in_array($ext, $allowedExts, true)) continue;
+
+            $relPath = '/' . ltrim(
+                str_replace('\\', '/', substr($file->getPathname(), strlen($root))),
+                '/'
+            );
+
+            $skip = false;
+            foreach ($skipPatterns as $pat) {
+                if (@preg_match($pat, $relPath)) { $skip = true; break; }
+            }
+            if ($skip) continue;
+
+            $out[] = [
+                'path'  => $relPath,
+                'abs'   => $file->getPathname(),
+                'size'  => $file->getSize(),
+                'mtime' => $file->getMTime(),
+                'ext'   => $ext,
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('ai_scan_files: ' . $e->getMessage());
+    } finally {
+        restore_error_handler();
+    }
+
+    usort($out, fn($a, $b) => strcmp($a['path'], $b['path']));
+    return $out;
+}
+
+function ai_extract_page_meta(string $content): array {
+    $meta = ['title' => null, 'url' => null, 'template' => null, 'description' => null];
+    $map  = ['title' => 'title', 'url' => 'url', 'template' => 'template', 'meta_desc' => 'description'];
+    foreach ($map as $var => $key) {
+        if (preg_match('/\$' . $var . '\s*=\s*["\']([^"\']{1,300})["\']/', $content, $m)) {
+            $meta[$key] = $m[1];
+        }
+    }
+    if ($meta['title'] === null && preg_match('/<title>(.*?)<\/title>/is', $content, $m)) {
+        $meta['title'] = trim(html_entity_decode($m[1]));
+    }
+    return $meta;
+}
+
+function ai_build_manifest(array $files): array {
+    $manifest = [];
+    foreach ($files as $f) {
+        $snippet = @file_get_contents($f['abs'], false, null, 0, 4000);
+        $meta    = $snippet !== false
+            ? ai_extract_page_meta($snippet)
+            : ['title' => null, 'template' => null, 'description' => null];
+
+        $manifest[] = [
+            'path'        => $f['path'],
+            'title'       => $meta['title'],
+            'template'    => $meta['template'],
+            'description' => $meta['description'],
+            'size'        => $f['size'],
+            'mtime'       => date('Y-m-d', $f['mtime']),
+        ];
+    }
+    return $manifest;
+}
+
+function ai_manifest_for_prompt(array $manifest, bool $withDescription = true): string {
+    $lines = [];
+    foreach ($manifest as $m) {
+        $line = $m['path'];
+        if ($m['title'])    $line .= ' | ' . $m['title'];
+        if ($m['template']) $line .= ' | tpl:' . $m['template'];
+        if ($withDescription && $m['description']) {
+            $line .= ' | ' . mb_substr($m['description'], 0, 100);
+        }
+        $line .= ' | ' . $m['size'] . 'B';
+        $lines[] = $line;
+    }
+    return implode("\n", $lines);
+}
+
+function ai_pending_dir(string $dir): void {
+    if (!is_dir($dir)) {
+        if (!@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new Exception('Cannot create pending directory: ' . $dir);
+        }
+    }
+    if (!is_writable($dir)) {
+        throw new Exception('Pending directory is not writable: ' . $dir);
+    }
+    foreach (glob($dir . '/*.json') ?: [] as $f) {
+        if (@filemtime($f) < time() - 3600) @unlink($f);
+    }
+}
+
+/* =========================================================================
+   API ROUTER
+   ========================================================================= */
+if ($isAnyApi) {
+    try {
+
+/* ---- ?api=1 : chat (memory context + parallel memory update) ---- */
+if ($isApiRequest) {
+    $input  = ollama_read_input();
+    $model  = $input['model']  ?? '';
+    $prompt = $input['prompt'] ?? '';
+
+    if (!is_string($model)  || trim($model) === '' ||
+        !is_string($prompt) || trim($prompt) === '') {
+        ollama_respond_error(400, 'A valid model and prompt are required.');
+    }
+    $model  = ai_force_beam_model(trim($model));
+    $prompt = trim($prompt);
+    if (strlen($prompt) > 100000) {
+        ollama_respond_error(413, 'Prompt is too long.', ['length' => strlen($prompt)]);
+    }
+
+    $key = ollama_ensure_ready($OllamaKey ?? null);
+
+    $memory     = ai_memory_load($AI_MEMORY_FILE);
+    $memContext = ai_memory_context($memory, (int)$AI_MEMORY_CONTEXT);
+    $promptChunk = ai_chunk_text($prompt, (int)$AI_BEAM_CHUNK_CHARS);
+
+    $answerSystem = "You are the CfCbazar assistant. Use the memory notes only when they help. "
+                  . "Do not invent site changes. Answer the user request.\n\nMEMORY:\n"
+                  . ($memContext !== '' ? $memContext : '(empty)');
+
+    $summarySystem = "You keep a short memory for a website assistant. "
+                   . "Read the existing notes and the new user request. "
+                   . "Return ONLY JSON: {\"summary\":\"one or two sentences of durable facts worth remembering, or empty if nothing new\"}. "
+                   . "Do not repeat the full prompt. No markdown.";
+
+    $summaryPrompt = "EXISTING NOTES:\n" . ($memContext !== '' ? $memContext : '(empty)')
+                   . "\n\nNEW REQUEST:\n" . $promptChunk;
+
+    $jobs = ollama_call_parallel($key, [
+        'answer' => [
+            'model'    => $model,
+            'prompt'   => $promptChunk,
+            'system'   => $answerSystem,
+            'stream'   => false,
+            'options'  => ['num_predict' => min(4096, (int)$AI_MAX_OUTPUT_TOKENS), 'temperature' => 0.3],
+            '_timeout' => 180,
+        ],
+        'memory' => [
+            'model'    => $model,
+            'prompt'   => $summaryPrompt,
+            'system'   => $summarySystem,
+            'stream'   => false,
+            'format'   => 'json',
+            'options'  => ['num_predict' => 512, 'temperature' => 0.1],
+            '_timeout' => 120,
+        ],
+    ]);
+
+    $answer = $jobs['answer'] ?? ['ok' => false, 'error' => 'missing'];
+    if (empty($answer['ok']) || !is_array($answer['result'])) {
+        ollama_respond_error(502, 'The answer call to beam failed.', [
+            'detail' => $answer['error'] ?? 'unknown',
+        ], 'AI_UPSTREAM');
+    }
+
+    $memoryUpdated = false;
+    $memoryError = null;
+    $memJob = $jobs['memory'] ?? null;
+    if (is_array($memJob) && !empty($memJob['ok'])) {
+        $reason = null;
+        $parsed = ai_extract_json((string)$memJob['result']['response'], $reason);
+        $summary = is_array($parsed) ? trim((string)($parsed['summary'] ?? '')) : '';
+        $summary = ai_chunk_text($summary, (int)$AI_MEMORY_NOTE_CHARS);
+        $summary = str_replace("\n[chunk truncated]", '', $summary);
+        if ($summary !== '') {
+            $notes = is_array($memory['notes'] ?? null) ? $memory['notes'] : [];
+            $notes[] = [
+                'at' => gmdate('c'),
+                'summary' => $summary,
+            ];
+            if (count($notes) > (int)$AI_MEMORY_MAX_NOTES) {
+                $notes = array_slice($notes, -1 * (int)$AI_MEMORY_MAX_NOTES);
+            }
+            $memory['notes'] = array_values($notes);
+            $memory['updated'] = gmdate('c');
+            $memoryUpdated = ai_memory_save($AI_MEMORY_FILE, $memory);
+            if (!$memoryUpdated) $memoryError = 'Could not write memory.json';
+        }
+    } else {
+        $memoryError = is_array($memJob) ? ($memJob['error'] ?? 'memory call failed') : 'memory call failed';
+    }
+
+    $result = $answer['result'];
+    $result['memory'] = [
+        'file'    => 'diy/admin_ai/memory.json',
+        'updated' => $memoryUpdated,
+        'notes'   => count($memory['notes'] ?? []),
+        'chunk'   => strlen($promptChunk),
+        'error'   => $memoryError,
+    ];
+    ollama_json_send($result);
+}
+
+/* ---- ?api=rewrite : single URL rewriter ---- */
+if ($isRewriteRequest) {
+    $input       = ollama_read_input();
+    $model       = $input['model']  ?? '';
+    $targetUrl   = $input['url']    ?? '';
+    $instruction = $input['prompt'] ?? '';
+
+    if (!is_string($model)       || trim($model) === '')       ollama_respond_error(400, 'A valid model is required.');
+    if (!is_string($targetUrl)   || trim($targetUrl) === '')   ollama_respond_error(400, 'A target URL is required.');
+    if (!is_string($instruction) || trim($instruction) === '') ollama_respond_error(400, 'A rewrite instruction is required.');
+
+    $model       = ai_force_beam_model(trim($model));
+    $targetUrl   = trim($targetUrl);
+    $instruction = trim($instruction);
+    if (strlen($instruction) > 20000) ollama_respond_error(413, 'Instruction is too long.');
+
+    $parsed = parse_url($targetUrl);
+    if (!$parsed || !isset($parsed['scheme'], $parsed['host']) ||
+        !in_array(strtolower($parsed['scheme']), ['http', 'https'], true)) {
+        ollama_respond_error(400, 'Invalid URL scheme.', ['url' => $targetUrl]);
+    }
+    $host = strtolower($parsed['host']);
+    if (in_array($host, ['localhost', '127.0.0.1', '0.0.0.0', '::1'], true)) {
+        ollama_respond_error(400, 'Blocked host.', ['host' => $host]);
+    }
+    $ip = gethostbyname($host);
+    if ($ip !== $host && filter_var($ip, FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        ollama_respond_error(400, 'Blocked IP range.', ['resolved_ip' => $ip]);
+    }
+
+    $ch = curl_init($targetUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 5,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; OllamaRewriter/1.0)',
+        CURLOPT_ENCODING       => '',
+    ]);
+    $html = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($html === false || $code < 200 || $code >= 300) {
+        ollama_respond_error(502, 'Could not fetch target page.', [
+            'url'           => $targetUrl,
+            'http_status'   => $code,
+        ], 'FETCH_FAILED');
+    }
+
+    $dom = new DOMDocument('1.0', 'UTF-8');
+    libxml_use_internal_errors(true);
+    $dom->loadHTML($html);
+    libxml_clear_errors();
+    $body = $dom->getElementsByTagName('body')->item(0);
+    if (!$body) ollama_respond_error(422, 'Target page has no <body>.', ['url' => $targetUrl]);
+
+    $xpath = new DOMXPath($dom);
+    $preserved = [];
+    foreach ($xpath->query('.//script | .//style | .//noscript', $body) as $n) {
+        $preserved[] = $dom->saveHTML($n);
+        $n->parentNode->removeChild($n);
+    }
+    $bodyHtml = '';
+    foreach ($body->childNodes as $c) $bodyHtml .= $dom->saveHTML($c);
+    $bodyHtml = trim($bodyHtml);
+    if ($bodyHtml === '') ollama_respond_error(422, 'Target page has no body content.', ['url' => $targetUrl]);
+    if (strlen($bodyHtml) > 200000) $bodyHtml = substr($bodyHtml, 0, 200000);
+
+    $system = "You are an expert web content rewriter. "
+            . "You will receive the inner HTML of a <body> element and a rewrite instruction. "
+            . "Rewrite ONLY the textual content. Preserve ALL tags, attributes, classes, IDs, links and structure. "
+            . "Do not wrap output in markdown fences or add commentary. Return only the rewritten HTML fragment.";
+
+    $key    = ollama_ensure_ready($OllamaKey ?? null);
+    $result = ollama_call_api(
+        $key, $model,
+        "INSTRUCTION:\n" . $instruction . "\n\nHTML TO REWRITE:\n" . $bodyHtml,
+        $system
+    );
+
+    while ($body->firstChild) $body->removeChild($body->firstChild);
+    $tmp = new DOMDocument('1.0', 'UTF-8');
+    libxml_use_internal_errors(true);
+    $tmp->loadHTML('<!DOCTYPE html><html><body>' . $result['response'] . '</body></html>');
+    libxml_clear_errors();
+    $tmpBody = $tmp->getElementsByTagName('body')->item(0);
+    if ($tmpBody) foreach ($tmpBody->childNodes as $c) $body->appendChild($dom->importNode($c, true));
+    foreach ($preserved as $frag) {
+        $tf = new DOMDocument('1.0', 'UTF-8');
+        libxml_use_internal_errors(true);
+        $tf->loadHTML('<!DOCTYPE html><html><body>' . $frag . '</body></html>');
+        libxml_clear_errors();
+        $tfBody = $tf->getElementsByTagName('body')->item(0);
+        if ($tfBody) foreach ($tfBody->childNodes as $c) $body->appendChild($dom->importNode($c, true));
+    }
+
+    ollama_json_send([
+        'rewritten_html' => $dom->saveHTML(),
+        'model'          => $model,
+        'target_url'     => $targetUrl,
+    ]);
+}
+
+/* ---- ?api=agent : scan + plan + analyse ---- */
+if ($isAgentRequest) {
+    $input = ollama_read_input();
+    $model = ai_force_beam_model(trim((string)($input['model'] ?? '')));
+    $goal  = trim((string)($input['goal']  ?? ''));
+
+    if ($model === '') ollama_respond_error(400, 'Model is required.');
+    if ($goal  === '') ollama_respond_error(400, 'Goal is required.');
+    if (strlen($goal) > 8000) ollama_respond_error(413, 'Goal is too long.', ['length' => strlen($goal)]);
+
+    $step = (string)($input['step'] ?? 'plan');
+
+    if ($step === 'analyse') {
+        $token = trim((string)($input['token'] ?? ''));
+        $batch = (int)($input['batch'] ?? 0);
+        if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+            ollama_respond_error(400, 'Invalid plan token.');
+        }
+        $pendingFile = $AI_PENDING_DIR . '/' . $token . '.json';
+        $pending = is_file($pendingFile) ? json_decode((string)file_get_contents($pendingFile), true) : null;
+        if (!is_array($pending) || !isset($pending['read_contents']) || !is_array($pending['read_contents'])) {
+            ollama_respond_error(404, 'Plan not found. Run the plan step again.');
+        }
+        $chunkSize = max(1, (int)($pending['chunk_size'] ?? $AI_CHUNK_SIZE));
+        $chunks = array_chunk($pending['read_contents'], $chunkSize, true);
+        if ($batch < 0 || $batch >= count($chunks)) {
+            ollama_respond_error(400, 'Batch is out of range.', ['batch' => $batch, 'batches' => count($chunks)]);
+        }
+        $chunkPages = $chunks[$batch];
+        $key = ollama_ensure_ready($OllamaKey ?? null);
+        $goalText = (string)($pending['goal'] ?? $goal);
+        $analysisSystem = "You are a website editor agent. Given a user goal and page contents, "
+                        . "produce the exact file changes needed to fulfil the goal.\n\n"
+                        . "Respond with ONLY a JSON object of this exact shape:\n"
+                        . '{"summary":"what you found","changes":[{"type":"modify","path":"/x.php","reasoning":"...","new_content":"FULL new file content"}]}' . "\n\n"
+                        . "Rules:\n"
+                        . "- new_content must be the COMPLETE file, not a diff.\n"
+                        . "- Maximum {$AI_MAX_CHANGES} changes.\n"
+                        . "- If no changes are needed, return {\"summary\":\"...\",\"changes\":[]}";
+        $analysisPrompt = "USER GOAL:\n{$goalText}\n\nBATCH " . ($batch + 1) . " of " . count($chunks) . ".\nREAD PAGES:\n";
+        foreach ($chunkPages as $rp => $c) {
+            $analysisPrompt .= "\n--- BEGIN PAGE: {$rp} ---\n" . ai_chunk_text((string)$c, 20000) . "\n--- END PAGE: {$rp} ---\n";
+        }
+        $analysisRes = ai_call_json_with_retry(
+            $key, $model, $analysisPrompt, $analysisSystem, 'analysis',
+            function (array $p): ?string {
+                if (!isset($p['changes']) || !is_array($p['changes'])) return 'missing changes array';
+                return null;
+            },
+            0,
+            4096,
+            45
+        );
+        $parsed = $analysisRes['parsed'];
+        $batchChanges = array_slice(is_array($parsed['changes'] ?? null) ? $parsed['changes'] : [], 0, (int)$AI_MAX_CHANGES);
+        $valid = [];
+        foreach ($batchChanges as $ch) {
+            if (!is_array($ch)) continue;
+            $type = (string)($ch['type'] ?? '');
+            $relPath = (string)($ch['path'] ?? '');
+            $new = (string)($ch['new_content'] ?? '');
+            if (!in_array($type, ['modify', 'create'], true) || $relPath === '' || $new === '') continue;
+            try {
+                $abs = ai_resolve_path($AI_SCAN_ROOT, ltrim($relPath, '/'), $type === 'create');
+            } catch (Exception $e) {
+                $valid[] = ['type' => $type, 'path' => $relPath, 'reasoning' => (string)($ch['reasoning'] ?? ''), 'error' => $e->getMessage()];
+                continue;
+            }
+            $exists = is_file($abs);
+            if ($type === 'modify' && !$exists) {
+                $valid[] = ['type' => $type, 'path' => $relPath, 'reasoning' => (string)($ch['reasoning'] ?? ''), 'error' => 'Target file does not exist.'];
+                continue;
+            }
+            if ($type === 'create' && $exists) {
+                $valid[] = ['type' => $type, 'path' => $relPath, 'reasoning' => (string)($ch['reasoning'] ?? ''), 'error' => 'Target already exists.'];
+                continue;
+            }
+            $oldContent = $exists ? @file_get_contents($abs) : null;
+            $valid[] = [
+                'type' => $type, 'path' => $relPath,
+                'reasoning' => (string)($ch['reasoning'] ?? ''),
+                'old_content' => $oldContent, 'new_content' => $new,
+                'old_size' => $oldContent !== null ? strlen($oldContent) : 0,
+                'new_size' => strlen($new),
+            ];
+        }
+        $all = is_array($pending['changes'] ?? null) ? $pending['changes'] : [];
+        foreach ($valid as $v) $all[] = $v;
+        if (count($all) > (int)$AI_MAX_CHANGES) $all = array_slice($all, 0, (int)$AI_MAX_CHANGES);
+        $pending['changes'] = $all;
+        $summary = trim((string)($parsed['summary'] ?? ''));
+        if ($summary !== '') {
+            $pending['summaries'][] = $summary;
+        }
+        $encoded = json_encode($pending, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($encoded !== false) @file_put_contents($pendingFile, $encoded, LOCK_EX);
+        ollama_json_send([
+            'step'     => 'analyse',
+            'token'    => $token,
+            'batch'    => $batch,
+            'batches'  => count($chunks),
+            'summary'  => $summary,
+            'changes'  => $valid,
+            'done'     => ($batch + 1) >= count($chunks),
+        ]);
+    }
+
+    // ---- Scan ----
+    $files = ai_scan_files($AI_SCAN_ROOT, $AI_ALLOWED_EXTS, $AI_SKIP_PATTERNS);
+    if (!$files) {
+        ollama_respond_error(422, 'No editable pages found.', [
+            'scan_root' => $AI_SCAN_ROOT,
+            'hint'      => 'Check $AI_SCAN_ROOT in settings_local.php and file permissions.',
+        ], 'NO_FILES');
+    }
+
+    $manifest     = ai_build_manifest($files);
+    $manifestText = ai_manifest_for_prompt($manifest, count($manifest) <= 200);
+
+    $key = ollama_ensure_ready($OllamaKey ?? null);
+
+    // ---- Phase 1: PLAN (JSON, retried) ----
+    $planSystem = "You are a website audit agent. Given a site manifest and a user goal, "
+                . "decide which pages must be read to accomplish the goal.\n\n"
+                . "Respond with ONLY a JSON object of this exact shape:\n"
+                . '{"reasoning":"1-3 sentences","actions":[{"type":"read","path":"/exact/path.php","reason":"..."}]}' . "\n\n"
+                . "Rules:\n"
+                . "- Choose 1 to {$AI_MAX_READ} pages maximum.\n"
+                . "- Only use paths that appear EXACTLY in the manifest.\n"
+                . "- Return an empty actions array if no reads are needed.";
+
+    $planPrompt = "USER GOAL:\n{$goal}\n\nSITE MANIFEST (path | title | template | description | size):\n"
+                . $manifestText;
+
+    $planRes = ai_call_json_with_retry(
+        $key, $model, $planPrompt, $planSystem, 'plan',
+        function (array $p): ?string {
+            if (!isset($p['actions'])) return 'missing "actions" key';
+            if (!is_array($p['actions'])) return '"actions" must be an array';
+            return null;
+        },
+        0,
+        800,
+        40
+    );
+
+    $plan           = $planRes['parsed'];
+    $manifestByPath = [];
+    foreach ($manifest as $m) $manifestByPath[$m['path']] = $m;
+
+    $readPaths = [];
+    foreach ($plan['actions'] as $a) {
+        if (($a['type'] ?? '') !== 'read') continue;
+        $p = (string)($a['path'] ?? '');
+        if (isset($manifestByPath[$p])) $readPaths[] = $p;
+    }
+    $readPaths = array_slice(array_values(array_unique($readPaths)), 0, $AI_MAX_READ);
+
+    // ---- Phase 2: READ ----
+    $readContents = [];
+    $totalBytes   = 0;
+    foreach ($readPaths as $p) {
+        try { $abs = ai_resolve_path($AI_SCAN_ROOT, ltrim($p, '/'), false); }
+        catch (Exception $e) { continue; }
+        $c = @file_get_contents($abs);
+        if ($c === false) continue;
+        if ($totalBytes + strlen($c) > $AI_MAX_BYTES) {
+            $remaining = max(0, $AI_MAX_BYTES - $totalBytes);
+            $c = substr($c, 0, $remaining) . "\n[TRUNCATED — content limit reached]";
+        }
+        $readContents[$p] = $c;
+        $totalBytes += strlen($c);
+    }
+
+    // One beam call per HTTP request so nginx (~60s) does not return a 504.
+    try { ai_pending_dir($AI_PENDING_DIR); }
+    catch (Exception $e) {
+        ollama_respond_error(500, 'Could not prepare pending directory.', [
+            'path' => $AI_PENDING_DIR, 'error' => $e->getMessage(),
+        ], 'PENDING_DIR');
+    }
+
+    $token = bin2hex(random_bytes(16));
+    $batches = max(1, (int) ceil(count($readContents) / max(1, (int) $AI_CHUNK_SIZE)));
+    if (!$readContents) $batches = 0;
+    $planPayload = [
+        'token'          => $token,
+        'created'        => time(),
+        'scan_root'      => $AI_SCAN_ROOT,
+        'goal'           => $goal,
+        'model'          => $model,
+        'manifest_count' => count($manifest),
+        'read_paths'     => array_keys($readContents),
+        'read_contents'  => $readContents,
+        'changes'        => [],
+        'summaries'      => [],
+        'batches'        => $batches,
+        'chunk_size'     => (int) $AI_CHUNK_SIZE,
+    ];
+    $planJson = json_encode($planPayload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($planJson === false || @file_put_contents($AI_PENDING_DIR . '/' . $token . '.json', $planJson, LOCK_EX) === false) {
+        ollama_respond_error(500, 'Could not persist the plan.', [], 'PLAN_WRITE_FAILED');
+    }
+
+    ollama_json_send([
+        'step'           => 'plan',
+        'token'          => $token,
+        'summary'        => '',
+        'plan'           => $plan,
+        'manifest_count' => count($manifest),
+        'read_paths'     => array_keys($readContents),
+        'changes'        => [],
+        'batches'        => $batches,
+        'limits'         => [
+            'max_read'          => $AI_MAX_READ,
+            'chunk_size'        => $AI_CHUNK_SIZE,
+            'call_timeout_sec'  => 45,
+        ],
+    ]);
+
+    // ---- Phase 3 kept below for reference; plan response already exited ----
+    // ---- Phase 3: ANALYSE in chunks (JSON, retried) ----
+    // Smaller batches cut prompt size and keep each JSON response under the output budget.
+    $analysisSystem = "You are a website editor agent. Given a user goal and page contents, "
+                    . "produce the exact file changes needed to fulfil the goal.\n\n"
+                    . "Respond with ONLY a JSON object of this exact shape:\n"
+                    . '{"summary":"what you found and recommend","changes":['
+                    . '{"type":"modify","path":"/x.php","reasoning":"...","new_content":"FULL new file content"},'
+                    . '{"type":"create","path":"/new.php","reasoning":"...","new_content":"FULL new file content"}'
+                    . "]}\n\n"
+                    . "Rules:\n"
+                    . "- 'modify': new_content must be the COMPLETE new file, not a diff. "
+                    .   "Preserve all PHP code, template calls (render_header, cfc_footer, include_footer, close_database) and metadata variables.\n"
+                    . "- 'create': path must NOT exist. Follow the same template conventions as existing pages.\n"
+                    . "- All paths start with / and are relative to the site root. Never include .. in paths.\n"
+                    . "- Maximum {$AI_MAX_CHANGES} changes in this response.\n"
+                    . "- Only change pages included in this batch unless create is clearly required.\n"
+                    . "- If no changes are needed, return {\"summary\":\"...\",\"changes\":[]}";
+
+    $chunks = array_chunk($readContents, max(1, (int) $AI_CHUNK_SIZE), true);
+    if (!$chunks) {
+        $chunks = [[]];
+    }
+
+    $mergedChanges = [];
+    $summaries     = [];
+    $chunkMeta     = [];
+    $validateChanges = function (array $p): ?string {
+        if (!isset($p['changes'])) return 'missing "changes" key';
+        if (!is_array($p['changes'])) return '"changes" must be an array';
+        foreach ($p['changes'] as $i => $ch) {
+            if (!is_array($ch)) return "\"changes[{$i}]\" is not an object";
+            if (!isset($ch['path'], $ch['type'])) return "\"changes[{$i}]\" missing path/type";
+        }
+        return null;
+    };
+
+    foreach ($chunks as $chunkIndex => $chunkPages) {
+        $analysisPrompt = "USER GOAL:\n{$goal}\n\n"
+                        . "BATCH " . ($chunkIndex + 1) . " of " . count($chunks) . ".\n"
+                        . "Only propose changes for the pages in this batch (plus optional new creates).\n\n"
+                        . "READ PAGES:\n";
+        if (!$chunkPages) {
+            $analysisPrompt .= "\n(No page contents in this batch.)\n";
+        } else {
+            foreach ($chunkPages as $p => $c) {
+                $analysisPrompt .= "\n--- BEGIN PAGE: {$p} ---\n{$c}\n--- END PAGE: {$p} ---\n";
+            }
+        }
+
+        $analysisRes = ai_call_json_with_retry(
+            $key, $model, $analysisPrompt, $analysisSystem, 'analysis',
+            $validateChanges,
+            $AI_JSON_RETRIES
+        );
+        $parsed = $analysisRes['parsed'];
+        if (!empty($parsed['summary'])) {
+            $summaries[] = (string) $parsed['summary'];
+        }
+        $batchChanges = is_array($parsed['changes'] ?? null) ? $parsed['changes'] : [];
+        $batchChanges = array_slice($batchChanges, 0, $AI_MAX_CHANGES);
+        foreach ($batchChanges as $ch) {
+            $mergedChanges[] = $ch;
+        }
+        $chunkMeta[] = [
+            'batch'    => $chunkIndex + 1,
+            'pages'    => array_keys($chunkPages),
+            'changes'  => count($batchChanges),
+            'attempts' => $analysisRes['attempts'] ?? null,
+        ];
+        if (count($mergedChanges) >= $AI_MAX_CHANGES) {
+            $mergedChanges = array_slice($mergedChanges, 0, $AI_MAX_CHANGES);
+            break;
+        }
+    }
+
+    $analysis = [
+        'summary' => $summaries ? implode(' | ', $summaries) : 'No summary.',
+        'changes' => $mergedChanges,
+        'chunks'  => $chunkMeta,
+    ];
+
+    // ---- Validate changes ----
+    $validChanges = [];
+    foreach (array_slice($analysis['changes'], 0, $AI_MAX_CHANGES) as $ch) {
+        $type    = (string)($ch['type'] ?? '');
+        $relPath = (string)($ch['path'] ?? '');
+        $new     = (string)($ch['new_content'] ?? '');
+
+        if (!in_array($type, ['modify', 'create'], true) || $relPath === '' || $new === '') continue;
+
+        try {
+            $abs = ai_resolve_path($AI_SCAN_ROOT, ltrim($relPath, '/'), $type === 'create');
+        } catch (Exception $e) {
+            $validChanges[] = [
+                'type' => $type, 'path' => $relPath,
+                'reasoning' => (string)($ch['reasoning'] ?? ''),
+                'error' => $e->getMessage(),
+            ];
+            continue;
+        }
+
+        $exists = is_file($abs);
+        if ($exists === false && $type === 'modify') {
+            $validChanges[] = [
+                'type' => $type, 'path' => $relPath,
+                'reasoning' => (string)($ch['reasoning'] ?? ''),
+                'error' => 'Target file does not exist (modify requires existing file).',
+            ];
+            continue;
+        }
+        if ($exists === true && $type === 'create') {
+            $validChanges[] = [
+                'type' => $type, 'path' => $relPath,
+                'reasoning' => (string)($ch['reasoning'] ?? ''),
+                'error' => 'Target file already exists (create requires new path).',
+            ];
+            continue;
+        }
+
+        $oldContent = $exists ? @file_get_contents($abs) : null;
+
+        $validChanges[] = [
+            'type'        => $type,
+            'path'        => $relPath,
+            'reasoning'   => (string)($ch['reasoning'] ?? ''),
+            'old_content' => $oldContent,
+            'new_content' => $new,
+            'old_size'    => $oldContent !== null ? strlen($oldContent) : 0,
+            'new_size'    => strlen($new),
+        ];
+    }
+
+    // ---- Persist pending plan ----
+    try { ai_pending_dir($AI_PENDING_DIR); }
+    catch (Exception $e) {
+        ollama_respond_error(500, 'Could not prepare pending directory.', [
+            'path'  => $AI_PENDING_DIR,
+            'error' => $e->getMessage(),
+        ], 'PENDING_DIR');
+    }
+
+    $token   = bin2hex(random_bytes(16));
+    $payload = [
+        'token'     => $token,
+        'created'   => time(),
+        'scan_root' => $AI_SCAN_ROOT,
+        'changes'   => $validChanges,
+    ];
+
+    $encodedPayload = json_encode($payload,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($encodedPayload === false) {
+        ollama_respond_error(500, 'Could not encode pending plan.', [
+            'json_error' => json_last_error_msg(),
+        ], 'PLAN_ENCODE_FAILED');
+    }
+
+    $written = @file_put_contents($AI_PENDING_DIR . '/' . $token . '.json',
+                                  $encodedPayload, LOCK_EX);
+    if ($written === false || $written === 0) {
+        ollama_respond_error(500, 'Could not persist pending plan.', [
+            'path'  => $AI_PENDING_DIR,
+            'hint'  => 'Check write permissions on ' . $AI_PENDING_DIR,
+        ], 'PLAN_WRITE_FAILED');
+    }
+
+    ollama_json_send([
+        'token'          => $token,
+        'summary'        => (string)($analysis['summary'] ?? ''),
+        'plan'           => $plan,
+        'manifest_count' => count($manifest),
+        'read_paths'     => array_keys($readContents),
+        'changes'        => $validChanges,
+        'limits'         => [
+            'max_read'           => $AI_MAX_READ,
+            'max_bytes'          => $AI_MAX_BYTES,
+            'max_changes'        => $AI_MAX_CHANGES,
+            'max_output_tokens'  => $AI_MAX_OUTPUT_TOKENS,
+            'chunk_size'         => $AI_CHUNK_SIZE,
+        ],
+        'ai_attempts'    => [
+            'plan'     => $planRes['attempts'],
+            'analysis' => $analysisRes['attempts'],
+        ],
+    ]);
+}
+
+/* ---- ?api=apply : apply pending plan ---- */
+if ($isApplyRequest) {
+    $input = ollama_read_input();
+    $token = trim((string)($input['token'] ?? ''));
+    $picks = $input['indices'] ?? [];
+
+    if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+        ollama_respond_error(400, 'Invalid token format.', ['token' => $token]);
+    }
+    if (!is_array($picks) || !$picks) {
+        ollama_respond_error(400, 'No changes selected.');
+    }
+
+    $pendingFile = $AI_PENDING_DIR . '/' . $token . '.json';
+    if (!is_file($pendingFile)) {
+        ollama_respond_error(404, 'Pending plan not found or expired.', [
+            'token' => $token,
+            'path'  => $pendingFile,
+        ]);
+    }
+    $pending = json_decode((string)@file_get_contents($pendingFile), true);
+    if (!is_array($pending) || !isset($pending['changes']) || !is_array($pending['changes'])) {
+        ollama_respond_error(500, 'Corrupted pending plan.', ['token' => $token], 'PLAN_CORRUPT');
+    }
+
+    if (($pending['scan_root'] ?? '') !== $AI_SCAN_ROOT) {
+        ollama_respond_error(409, 'Scan root changed since plan was created. Please re-analyse.', [
+            'plan_scan_root' => $pending['scan_root'] ?? '',
+            'current_scan_root' => $AI_SCAN_ROOT,
+        ]);
+    }
+
+    $resolved = [];
+    foreach ($picks as $i) {
+        $i = (int)$i;
+        if (isset($pending['changes'][$i])) $resolved[$i] = $pending['changes'][$i];
+    }
+    if (!$resolved) ollama_respond_error(400, 'No valid change indices.', ['requested' => $picks]);
+
+    if (!is_dir($AI_BACKUP_DIR)) {
+        if (!@mkdir($AI_BACKUP_DIR, 0755, true) && !is_dir($AI_BACKUP_DIR)) {
+            ollama_respond_error(500, 'Could not create backup directory.', [
+                'path' => $AI_BACKUP_DIR,
+            ], 'BACKUP_DIR');
+        }
+    }
+
+    $results = [];
+    foreach ($resolved as $idx => $ch) {
+        if (isset($ch['error'])) {
+            $results[] = ['index' => $idx, 'path' => $ch['path'] ?? '',
+                          'status' => 'skipped', 'reason' => $ch['error']];
+            continue;
+        }
+
+        $relPath = (string)$ch['path'];
+        $new     = (string)$ch['new_content'];
+        $type    = (string)$ch['type'];
+
+        try {
+            $abs = ai_resolve_path($AI_SCAN_ROOT, ltrim($relPath, '/'), $type === 'create');
+        } catch (Exception $e) {
+            $results[] = ['index' => $idx, 'path' => $relPath,
+                          'status' => 'error', 'reason' => $e->getMessage()];
+            continue;
+        }
+
+        $backupPath = null;
+        if (is_file($abs)) {
+            $stamp      = date('Ymd_His');
+            $backupName = $stamp . '_' . ltrim(str_replace('/', '_', $relPath), '_');
+            $backupPath = $AI_BACKUP_DIR . '/' . $backupName;
+            if (!@copy($abs, $backupPath)) {
+                $results[] = ['index' => $idx, 'path' => $relPath, 'status' => 'error',
+                              'reason' => 'Could not create backup.'];
+                continue;
+            }
+        }
+
+        $mgmt = ai_management_write(ltrim(str_replace('\\', '/', $relPath), '/'), $new);
+        if (empty($mgmt['ok'])) {
+            $results[] = ['index' => $idx, 'path' => $relPath, 'status' => 'error',
+                          'reason' => $mgmt['error'] ?? 'Management API write failed.'];
+            continue;
+        }
+
+        $results[] = [
+            'index'       => $idx,
+            'path'        => $relPath,
+            'type'        => $type,
+            'status'      => 'ok',
+            'bytes'       => strlen($new),
+            'backup'      => $backupPath,
+            'backup_name' => $backupPath ? basename($backupPath) : null,
+            'via'         => 'management_api',
+        ];
+    }
+
+    $hadError = false;
+    foreach ($results as $r) if ($r['status'] === 'error') { $hadError = true; break; }
+    if (!$hadError) @unlink($pendingFile);
+
+    ollama_json_send([
+        'applied'      => $results,
+        'kept_pending' => $hadError,
+    ]);
+}
+
+        ollama_respond_error(400, 'Unknown API action.', ['api' => $_GET['api'] ?? null]);
+
+    } catch (Throwable $e) {
+        error_log('API uncaught: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
+        ollama_respond_error(500, 'Unhandled server error.', [
+            'exception' => get_class($e),
+            'message'   => $e->getMessage(),
+            'file'      => $e->getFile() . ':' . $e->getLine(),
+        ], 'UNCAUGHT');
+    }
+}
+
+/* =========================================================================
+   HTML PAGE
+   ========================================================================= */
+$url        = "/diy/admin_ai/index.php";
+$parent_url = NULL;
+$title      = "Ollama Cloud Portal";
+$template   = "Generic";
+$meta_title = "Ollama Cloud Portal";
+$meta_desc  = "AI chat, page rewriter and site agent powered by the Ollama Cloud API.";
+
+trackVisit(
+    slug:      $url,
+    parentUrl: $parent_url,
+    title:     $title,
+    template:  $template,
+    metaTitle: $meta_title,
+    metaDesc:  $meta_desc
+);
+
+setReturnUrl($url);
+
+render_header($title);
+?>
+<main class="content">
+<style>
+    .ollama-portal {
+        background-color: #0f172a; color: #f8fafc; border-radius: 12px;
+        padding: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        margin: 0 auto; max-width: 1100px;
+    }
+    .ollama-portal * { box-sizing: border-box; }
+    .ollama-portal h1 { font-size: 1.5rem; margin: 0 0 6px; color: #38bdf8; text-align: center; }
+    .ollama-portal .security-badge { font-size: 0.75rem; color: #34d399; text-align: right; margin-bottom: 16px; }
+    .ollama-portal .tabs { display: flex; gap: 8px; border-bottom: 1px solid #334155; margin-bottom: 20px; flex-wrap: wrap; }
+    .ollama-portal .tab {
+        background: transparent; border: 1px solid transparent; border-bottom: none;
+        color: #94a3b8; padding: 10px 18px; font-size: 0.95rem; font-weight: 600;
+        border-radius: 8px 8px 0 0; cursor: pointer;
+        transition: background-color 0.2s, color 0.2s;
+    }
+    .ollama-portal .tab:hover { color: #f8fafc; }
+    .ollama-portal .tab.active { background-color: #1e293b; border-color: #334155; color: #38bdf8; }
+    .ollama-portal .tab-panel[hidden] { display: none; }
+    .ollama-portal .form-group { margin-bottom: 16px; }
+    .ollama-portal label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; color: #94a3b8; }
+    .ollama-portal select,
+    .ollama-portal textarea,
+    .ollama-portal input[type="url"],
+    .ollama-portal input[type="text"] {
+        width: 100%; background-color: #0f172a; border: 1px solid #334155;
+        border-radius: 8px; padding: 10px 14px; color: #f8fafc;
+        font-size: 0.95rem; outline: none; font-family: inherit;
+        transition: border-color 0.2s ease;
+    }
+    .ollama-portal select:focus,
+    .ollama-portal textarea:focus,
+    .ollama-portal input:focus { border-color: #38bdf8; }
+    .ollama-portal textarea { resize: vertical; min-height: 100px; }
+    .ollama-portal button.primary {
+        width: 100%; background-color: #0284c7; color: white; border: none;
+        border-radius: 8px; padding: 12px; font-size: 1rem; font-weight: 600;
+        cursor: pointer; transition: background-color 0.2s ease;
+    }
+    .ollama-portal button.primary:hover { background-color: #0369a1; }
+    .ollama-portal button.primary:disabled { background-color: #475569; cursor: not-allowed; }
+    .ollama-portal .copy-btn {
+        background-color: #334155; color: #cbd5e1; border: none;
+        border-radius: 6px; padding: 4px 10px; font-size: 0.75rem;
+        cursor: pointer; font-weight: 500; transition: background-color 0.2s;
+    }
+    .ollama-portal .copy-btn:hover { background-color: #475569; color: #fff; }
+    .ollama-portal .danger-btn {
+        background-color: #7f1d1d; color: #fee2e2; border: none;
+        border-radius: 8px; padding: 12px; font-size: 1rem; font-weight: 600;
+        cursor: pointer; width: 100%; transition: background-color 0.2s;
+    }
+    .ollama-portal .danger-btn:hover { background-color: #991b1b; }
+    .ollama-portal .danger-btn:disabled { background-color: #475569; cursor: not-allowed; }
+    .ollama-portal .response-header {
+        display: flex; justify-content: space-between; align-items: center;
+        gap: 12px; margin-bottom: 6px;
+    }
+    .ollama-portal .response-header label { margin-bottom: 0; }
+    .ollama-portal .response-box {
+        margin-top: 6px; background-color: #0f172a; border: 1px solid #334155;
+        border-radius: 8px; padding: 16px; min-height: 120px;
+        max-height: 450px; overflow-y: auto; font-size: 0.95rem;
+        color: #e2e8f0; line-height: 1.6; overflow-wrap: anywhere;
+    }
+    .ollama-portal .response-box p { margin-bottom: 10px; }
+    .ollama-portal .response-box ul,
+    .ollama-portal .response-box ol { margin-left: 20px; margin-bottom: 10px; }
+    .ollama-portal .response-box strong { color: #38bdf8; }
+    .ollama-portal .code-block-wrapper {
+        position: relative; margin: 14px 0; background-color: #090d16;
+        border: 1px solid #334155; border-radius: 8px; overflow: hidden;
+    }
+    .ollama-portal .code-header {
+        display: flex; justify-content: space-between; align-items: center;
+        background-color: #1e293b; padding: 6px 12px; font-size: 0.75rem;
+        color: #94a3b8; border-bottom: 1px solid #334155;
+    }
+    .ollama-portal .response-box pre {
+        padding: 14px; overflow-x: auto;
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+        font-size: 0.875rem; color: #38bdf8; margin: 0;
+    }
+    .ollama-portal .error { color: #f87171; font-family: monospace; white-space: pre-wrap; }
+    .ollama-portal .err-title { font-weight: 600; }
+    .ollama-portal .err-details {
+        background-color: #090d16; border: 1px solid #334155; border-radius: 6px;
+        padding: 10px; margin-top: 8px; font-size: 0.75rem; color: #cbd5e1;
+        white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto;
+    }
+    .ollama-portal .plan-box {
+        background-color: #0f172a; border: 1px solid #334155;
+        border-radius: 8px; padding: 14px; margin-bottom: 16px;
+        font-size: 0.9rem; color: #cbd5e1; line-height: 1.6;
+    }
+    .ollama-portal .plan-box h3 { color: #38bdf8; margin-bottom: 8px; font-size: 1rem; }
+    .ollama-portal .plan-box ul { margin-left: 20px; }
+    .ollama-portal .plan-box code { color: #a5f3fc; font-family: monospace; font-size: 0.85rem; }
+    .ollama-portal .change-card {
+        border: 1px solid #334155; border-radius: 8px;
+        background-color: #0f172a; padding: 14px; margin-bottom: 12px;
+    }
+    .ollama-portal .change-card.has-error { border-color: #7f1d1d; }
+    .ollama-portal .change-head {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .ollama-portal .change-head input[type="checkbox"] {
+        width: 18px; height: 18px; accent-color: #38bdf8; cursor: pointer;
+    }
+    .ollama-portal .change-path {
+        font-family: monospace; font-size: 0.9rem; color: #a5f3fc; word-break: break-all;
+    }
+    .ollama-portal .badge {
+        font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+        text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .ollama-portal .badge.modify { background-color: #1e40af; color: #dbeafe; }
+    .ollama-portal .badge.create { background-color: #15803d; color: #dcfce7; }
+    .ollama-portal .badge.error  { background-color: #7f1d1d; color: #fee2e2; }
+    .ollama-portal .size-delta   { font-size: 0.75rem; color: #94a3b8; margin-left: auto; }
+    .ollama-portal .reasoning    { font-size: 0.85rem; color: #cbd5e1; margin: 6px 0; }
+    .ollama-portal .reasoning em { color: #fbbf24; font-style: normal; font-weight: 600; }
+    .ollama-portal .change-error-msg { color: #fca5a5; font-family: monospace; font-size: 0.85rem; }
+    .ollama-portal .toggle-details {
+        background: none; border: none; color: #38bdf8; cursor: pointer;
+        font-size: 0.8rem; padding: 0; margin-top: 4px; text-decoration: underline;
+    }
+    .ollama-portal .diff-view {
+        display: none; margin-top: 10px; background-color: #090d16;
+        border: 1px solid #334155; border-radius: 6px; max-height: 400px;
+        overflow: auto; padding: 10px; font-family: monospace;
+        font-size: 0.78rem; line-height: 1.4;
+    }
+    .ollama-portal .diff-line-add    { color: #86efac; white-space: pre-wrap; }
+    .ollama-portal .diff-line-remove { color: #fca5a5; white-space: pre-wrap; text-decoration: line-through; }
+    .ollama-portal .diff-line-ctx    { color: #64748b; white-space: pre-wrap; }
+    .ollama-portal .progress-list { font-family: monospace; font-size: 0.8rem; color: #94a3b8; }
+    .ollama-portal .progress-list .step::before { content: "▸ "; color: #38bdf8; }
+    .ollama-portal .progress-list .step.done::before  { content: "✓ "; color: #34d399; }
+    .ollama-portal .progress-list .step.error::before { content: "✗ "; color: #f87171; }
+</style>
+
+<div class="ollama-portal">
+    <h1>Ollama Cloud Portal</h1>
+    <div class="security-badge">Key loaded securely from server config</div>
+
+    <div class="tabs" role="tablist">
+        <button class="tab active" type="button" data-tab="chat"     role="tab">Chat</button>
+        <button class="tab"        type="button" data-tab="rewriter" role="tab">Page Rewriter</button>
+        <button class="tab"        type="button" data-tab="agent"    role="tab">Site Agent</button>
+    </div>
+
+    <section class="tab-panel" id="panel-chat" role="tabpanel">
+        <div class="form-group">
+            <label for="model">Select Cloud Model</label>
+            <select id="model">
+                <option value="beam" selected>beam</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="prompt">Prompt</label>
+            <textarea id="prompt" placeholder="Type your prompt here..."></textarea>
+        </div>
+        <button id="sendBtn" class="primary" type="button">Generate Response</button>
+        <div class="form-group" style="margin-top: 20px;">
+            <div class="response-header">
+                <label for="response">Response</label>
+                <button class="copy-btn" id="copyRespBtn" type="button" hidden>Copy Full Response</button>
+            </div>
+            <div id="response" class="response-box" aria-live="polite">Output will appear here...</div>
+        </div>
+    </section>
+
+    <section class="tab-panel" id="panel-rewriter" role="tabpanel" hidden>
+        <div class="form-group">
+            <label for="rwModel">Select Cloud Model</label>
+            <select id="rwModel">
+                <option value="beam" selected>beam</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="rwUrl">Target Page URL</label>
+            <input type="url" id="rwUrl" placeholder="/some-page.php">
+        </div>
+        <div class="form-group">
+            <label for="rwPrompt">Rewrite Instruction</label>
+            <textarea id="rwPrompt" placeholder="e.g. Rewrite this page to be more formal, concise, and SEO-friendly. Keep all links and headings."></textarea>
+        </div>
+        <button id="rewriteBtn" class="primary" type="button">Inspect &amp; Rewrite Page</button>
+        <div class="form-group" style="margin-top: 20px;">
+            <div class="response-header">
+                <label for="rwPreview">Preview</label>
+                <button class="copy-btn" id="downloadBtn" type="button" hidden>Download HTML</button>
+            </div>
+            <iframe id="rwPreview" style="width:100%; min-height:400px; background:#fff; border:1px solid #334155; border-radius:8px;"
+                    sandbox="allow-same-origin" title="Rewritten page preview"></iframe>
+            <div id="rwError" class="response-box" style="display:none;"></div>
+            <div class="response-box" id="rwMeta" style="min-height:0; padding:8px 12px; margin-top:8px; font-size:0.75rem; font-family:monospace; color:#94a3b8;"></div>
+        </div>
+    </section>
+
+    <section class="tab-panel" id="panel-agent" role="tabpanel" hidden>
+        <div class="form-group">
+            <label for="agModel">Select Cloud Model</label>
+            <select id="agModel">
+                <option value="beam" selected>beam</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="agGoal">Goal</label>
+            <textarea id="agGoal" placeholder="e.g. Review the blog pages and make all of them more SEO friendly. Create a new /about.php page describing the shop."></textarea>
+        </div>
+        <button id="agAnalyzeBtn" class="primary" type="button">Analyse Site</button>
+        <div class="progress-list" id="agProgress" style="margin-top: 12px;"></div>
+        <div id="agError" class="response-box" style="display:none; margin-top:12px;"></div>
+        <div id="agSummary" class="plan-box" style="margin-top: 16px; display:none;"></div>
+        <div id="agChangesList" style="margin-top: 16px;"></div>
+        <div id="agApplyWrap" style="margin-top: 16px; display:none;">
+            <button id="agApplyBtn" class="danger-btn" type="button">Apply Selected Changes</button>
+            <p style="font-size:0.75rem; color:#94a3b8; margin-top:8px;">
+                Original files are backed up before being overwritten. Pending plans expire after 1 hour.
+            </p>
+        </div>
+        <div id="agResults" class="response-box" style="margin-top:16px; display:none; max-height:360px;"></div>
+    </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+<script>
+"use strict";
+
+document.querySelectorAll('.ollama-portal .tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.ollama-portal .tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.querySelectorAll('.ollama-portal .tab-panel').forEach(panel => {
+            panel.hidden = (panel.id !== 'panel-' + target);
+        });
+    });
+});
+
+/* ---- Response parsing + structured error rendering ---- */
+async function parseJsonResponse(res) {
+    const text = await res.text();
+    try {
+        return { json: JSON.parse(text), text, status: res.status };
+    } catch {
+        const snippet = text.length > 2000 ? text.slice(0, 2000) + '…' : text;
+        return {
+            json: {
+                ok: false,
+                error: {
+                    code: 'CLIENT_PARSE_FAILED',
+                    message: `Server returned non-JSON response (HTTP ${res.status}).`,
+                    details: {
+                        status: res.status,
+                        body_excerpt: snippet || '(empty body)',
+                    },
+                },
+            },
+            text,
+            status: res.status,
+        };
+    }
+}
+
+function getErrorInfo(data, status) {
+    let code = 'UNKNOWN', message = `Request failed (HTTP ${status}).`, details = null;
+    if (data && data.error) {
+        if (typeof data.error === 'string') {
+            message = data.error;
+        } else if (typeof data.error === 'object') {
+            code    = data.error.code    || code;
+            message = data.error.message || message;
+            details = data.error.details || null;
+        }
+    }
+    return { code, message, details };
+}
+
+/** Render an error (with expandable diagnostics) into an element. */
+function renderErrorInto(el, data, status) {
+    el.classList.add('error');
+    el.classList.remove('error-hidden');
+    el.innerHTML = '';
+
+    const { code, message, details } = getErrorInfo(data, status);
+
+    const title = document.createElement('div');
+    title.className = 'err-title';
+    title.textContent = `[${code}] ${message}`;
+    el.appendChild(title);
+
+    if (details && Object.keys(details).length) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toggle-details';
+        btn.textContent = 'Show diagnostics';
+        el.appendChild(btn);
+
+        const pre = document.createElement('pre');
+        pre.className = 'err-details';
+        pre.style.display = 'none';
+        pre.textContent = JSON.stringify(details, null, 2);
+        el.appendChild(pre);
+
+        // Surface a hint prominently if the server provided one
+        if (details.hint) {
+            const hint = document.createElement('div');
+            hint.style.marginTop = '8px';
+            hint.style.color = '#fbbf24';
+            hint.style.fontSize = '0.85rem';
+            hint.textContent = '💡 ' + details.hint;
+            el.appendChild(hint);
+        }
+
+        btn.addEventListener('click', () => {
+            if (pre.style.display === 'none') {
+                pre.style.display = 'block';
+                btn.textContent = 'Hide diagnostics';
+            } else {
+                pre.style.display = 'none';
+                btn.textContent = 'Show diagnostics';
+            }
+        });
+    }
+}
+
+/* ---------------- Chat ---------------- */
+let rawResponseText = "";
+const modelSelect = document.getElementById('model');
+const promptInput = document.getElementById('prompt');
+const responseBox = document.getElementById('response');
+const sendBtn     = document.getElementById('sendBtn');
+const copyRespBtn = document.getElementById('copyRespBtn');
+
+sendBtn.addEventListener('click', sendPrompt);
+copyRespBtn.addEventListener('click', copyResponse);
+
+async function sendPrompt() {
+    const model  = modelSelect.value;
+    const prompt = promptInput.value.trim();
+    if (!prompt) { alert('Please enter a prompt.'); promptInput.focus(); return; }
+
+    sendBtn.disabled = true;
+    copyRespBtn.hidden = true;
+    responseBox.classList.remove('error', 'error-hidden');
+    responseBox.textContent = 'Generating response via server proxy...';
+    rawResponseText = '';
+
+    try {
+        const res = await fetch('?api=1', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ model, prompt })
+        });
+        const { json: data } = await parseJsonResponse(res);
+        if (!res.ok || data.ok === false || data.error) {
+            renderErrorInto(responseBox, data, res.status);
+            return;
+        }
+
+        rawResponseText = typeof data.response === 'string' ? data.response : '';
+        if (!rawResponseText) { responseBox.textContent = 'No response received.'; return; }
+
+        if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') {
+            responseBox.textContent = rawResponseText; return;
+        }
+        responseBox.innerHTML = DOMPurify.sanitize(marked.parse(rawResponseText));
+        wrapCodeBlocks(responseBox);
+        copyRespBtn.hidden = false;
+    } catch (err) {
+        renderErrorInto(responseBox, {
+            error: { code: 'NETWORK', message: err instanceof Error ? err.message : 'Network error.', details: null }
+        }, 0);
+    } finally {
+        sendBtn.disabled = false;
+    }
+}
+
+function wrapCodeBlocks(container) {
+    container.querySelectorAll('pre').forEach(pre => {
+        if (pre.parentElement?.classList.contains('code-block-wrapper')) return;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'code-block-wrapper';
+        const header = document.createElement('div');
+        header.className = 'code-header';
+        const code = pre.querySelector('code');
+        const cls = code?.className || '';
+        const m = cls.match(/language-([a-zA-Z0-9_+-]+)/);
+        const language = m ? m[1] : 'Code';
+        const langSpan = document.createElement('span');
+        langSpan.textContent = language;
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button'; copyBtn.className = 'copy-btn'; copyBtn.textContent = 'Copy Code';
+        copyBtn.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(code?.innerText ?? pre.innerText); copyBtn.textContent = 'Copied!'; }
+            catch { copyBtn.textContent = 'Copy failed'; }
+            setTimeout(() => { copyBtn.textContent = 'Copy Code'; }, 2000);
+        });
+        header.appendChild(langSpan); header.appendChild(copyBtn);
+        const parent = pre.parentNode; if (!parent) return;
+        parent.insertBefore(wrapper, pre);
+        wrapper.appendChild(header); wrapper.appendChild(pre);
+    });
+}
+
+async function copyResponse() {
+    if (!rawResponseText) return;
+    try { await navigator.clipboard.writeText(rawResponseText); copyRespBtn.textContent = 'Copied Response!'; }
+    catch { copyRespBtn.textContent = 'Copy failed'; }
+    setTimeout(() => { copyRespBtn.textContent = 'Copy Full Response'; }, 2000);
+}
+
+/* ---------------- Rewriter ---------------- */
+const rwModel    = document.getElementById('rwModel');
+const rwUrl      = document.getElementById('rwUrl');
+const rwPrompt   = document.getElementById('rwPrompt');
+const rewriteBtn = document.getElementById('rewriteBtn');
+const rwPreview  = document.getElementById('rwPreview');
+const rwMeta     = document.getElementById('rwMeta');
+const rwError    = document.getElementById('rwError');
+const downloadBtn = document.getElementById('downloadBtn');
+let lastRewrittenHtml = '';
+
+rewriteBtn.addEventListener('click', async () => {
+    const model = rwModel.value;
+    const url   = rwUrl.value.trim();
+    const prompt = rwPrompt.value.trim();
+    if (!url)    { alert('Please enter a target URL.'); rwUrl.focus(); return; }
+    if (!prompt) { alert('Please enter a rewrite instruction.'); rwPrompt.focus(); return; }
+
+    rewriteBtn.disabled = true;
+    rewriteBtn.textContent = 'Fetching & rewriting… (1–3 min)';
+    downloadBtn.hidden = true;
+    rwPreview.srcdoc = '';
+    rwMeta.textContent = '';
+    rwError.style.display = 'none';
+    rwError.classList.remove('error');
+
+    try {
+        const res = await fetch('?api=rewrite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ model, url, prompt })
+        });
+        const { json: data } = await parseJsonResponse(res);
+        if (!res.ok || data.ok === false || data.error) {
+            rwError.style.display = 'block';
+            renderErrorInto(rwError, data, res.status);
+            return;
+        }
+        if (!data.rewritten_html) {
+            rwError.style.display = 'block';
+            renderErrorInto(rwError, {
+                error: { code: 'EMPTY_HTML', message: 'Server returned empty rewritten HTML.', details: null }
+            }, res.status);
+            return;
+        }
+
+        lastRewrittenHtml = data.rewritten_html;
+        rwPreview.srcdoc = lastRewrittenHtml;
+        rwMeta.textContent = `Model: ${data.model} • Target: ${data.target_url}`;
+        downloadBtn.hidden = false;
+    } catch (err) {
+        rwError.style.display = 'block';
+        renderErrorInto(rwError, {
+            error: { code: 'NETWORK', message: err instanceof Error ? err.message : 'Network error.', details: null }
+        }, 0);
+    } finally {
+        rewriteBtn.disabled = false;
+        rewriteBtn.textContent = 'Inspect & Rewrite Page';
+    }
+});
+
+downloadBtn.addEventListener('click', () => {
+    if (!lastRewrittenHtml) return;
+    const blob = new Blob([lastRewrittenHtml], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'rewritten-page.html';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+});
+
+/* ---------------- Site Agent ---------------- */
+const agModel       = document.getElementById('agModel');
+const agGoal        = document.getElementById('agGoal');
+const agAnalyzeBtn  = document.getElementById('agAnalyzeBtn');
+const agProgress    = document.getElementById('agProgress');
+const agError       = document.getElementById('agError');
+const agSummary     = document.getElementById('agSummary');
+const agChangesList = document.getElementById('agChangesList');
+const agApplyWrap   = document.getElementById('agApplyWrap');
+const agApplyBtn    = document.getElementById('agApplyBtn');
+const agResults     = document.getElementById('agResults');
+
+let currentPlan = null;
+
+agAnalyzeBtn.addEventListener('click', runAgent);
+agApplyBtn.addEventListener('click', applySelected);
+
+function logStep(text, cls) {
+    const el = document.createElement('div');
+    el.className = 'step' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    agProgress.appendChild(el);
+    return el;
+}
+
+function clearAgentUI() {
+    agProgress.innerHTML = '';
+    agError.style.display = 'none';
+    agError.classList.remove('error');
+    agError.innerHTML = '';
+    agSummary.style.display = 'none';
+    agSummary.innerHTML = '';
+    agChangesList.innerHTML = '';
+    agApplyWrap.style.display = 'none';
+    agResults.style.display = 'none';
+    agResults.classList.remove('error');
+    agResults.innerHTML = '';
+    currentPlan = null;
+}
+
+async function runAgent() {
+    const model = agModel.value;
+    const goal  = agGoal.value.trim();
+    if (!goal) { alert('Please enter a goal.'); agGoal.focus(); return; }
+
+    clearAgentUI();
+    agAnalyzeBtn.disabled = true;
+    agAnalyzeBtn.textContent = 'Analysing… this can take several minutes';
+
+    const scanStep = logStep('Scanning site files…');
+    const planStep = logStep('Asking the AI to plan which pages to read…'); planStep.style.opacity = '0.5';
+    const readStep = logStep('Reading selected pages…');                   readStep.style.opacity = '0.5';
+    const anaStep  = logStep('AI generating suggestions and rewrites…');    anaStep.style.opacity = '0.5';
+
+    async function agentPost(body) {
+        const res = await fetch('?api=agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const { json: data } = await parseJsonResponse(res);
+        if (!res.ok || data.ok === false || data.error) {
+            const err = new Error('agent');
+            err.payload = data;
+            err.status = res.status;
+            throw err;
+        }
+        return data;
+    }
+
+    try {
+        planStep.style.opacity = '1';
+        const data = await agentPost({ model, goal, step: 'plan' });
+
+        scanStep.classList.add('done');
+        scanStep.textContent = `Scanned ${data.manifest_count} pages.`;
+
+        planStep.classList.add('done'); planStep.style.opacity = '1';
+        planStep.textContent = `AI planned ${(data.read_paths || []).length} page read(s).`;
+
+        readStep.classList.add('done'); readStep.style.opacity = '1';
+        readStep.textContent = `Read: ${(data.read_paths || []).join(', ') || '(none)'}`;
+
+        const batches = Number(data.batches || 0);
+        let allChanges = [];
+        const summaries = [];
+        for (let b = 0; b < batches; b++) {
+            anaStep.style.opacity = '1';
+            anaStep.textContent = `Analysing batch ${b + 1} of ${batches}…`;
+            const part = await agentPost({ model, goal, step: 'analyse', token: data.token, batch: b });
+            if (part.summary) summaries.push(part.summary);
+            allChanges = allChanges.concat(part.changes || []);
+        }
+        data.summary = summaries.join(' | ');
+        data.changes = allChanges;
+
+        anaStep.classList.add('done'); anaStep.style.opacity = '1';
+        anaStep.textContent = `AI proposed ${data.changes.length} change(s).`;
+
+        // Optional: show attempt info when retries occurred
+        if (data.ai_attempts) {
+            const planAttempts = (data.ai_attempts.plan || []).length;
+            const anaAttempts  = (data.ai_attempts.analysis || []).length;
+            if (planAttempts > 1 || anaAttempts > 1) {
+                const note = document.createElement('div');
+                note.style.fontSize = '0.75rem';
+                note.style.color = '#fbbf24';
+                note.textContent = `AI retried: plan=${planAttempts} attempt(s), analysis=${anaAttempts} attempt(s).`;
+                agProgress.appendChild(note);
+            }
+        }
+
+        currentPlan = { token: data.token, changes: data.changes };
+
+        if (data.summary) {
+            agSummary.style.display = 'block';
+            const h = document.createElement('h3'); h.textContent = 'AI Summary';
+            const p = document.createElement('p'); p.textContent = data.summary;
+            agSummary.appendChild(h); agSummary.appendChild(p);
+        }
+
+        if (!data.changes.length) {
+            const p = document.createElement('p');
+            p.style.color = '#94a3b8';
+            p.textContent = 'The AI found no changes to make.';
+            agChangesList.appendChild(p);
+            return;
+        }
+
+        data.changes.forEach((ch, idx) => agChangesList.appendChild(renderChangeCard(ch, idx)));
+        agApplyWrap.style.display = 'block';
+    } catch (err) {
+        anaStep.classList.add('error');
+        anaStep.style.opacity = '1';
+        anaStep.textContent = 'Analysis failed.';
+        agError.style.display = 'block';
+        if (err && err.payload) {
+            renderErrorInto(agError, err.payload, err.status || 0);
+        } else {
+            renderErrorInto(agError, {
+                error: { code: 'NETWORK', message: err instanceof Error ? err.message : 'Network error.', details: null }
+            }, 0);
+        }
+    } finally {
+        agAnalyzeBtn.disabled = false;
+        agAnalyzeBtn.textContent = 'Analyse Site';
+    }
+}
+
+function renderChangeCard(ch, idx) {
+    const card = document.createElement('div');
+    card.className = 'change-card' + (ch.error ? ' has-error' : '');
+
+    const head = document.createElement('div');
+    head.className = 'change-head';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.idx = String(idx);
+    cb.checked = !ch.error;
+    cb.disabled = !!ch.error;
+    head.appendChild(cb);
+
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (ch.error ? 'error' : ch.type);
+    badge.textContent = ch.error ? 'error' : ch.type;
+    head.appendChild(badge);
+
+    const path = document.createElement('span');
+    path.className = 'change-path';
+    path.textContent = ch.path;
+    head.appendChild(path);
+
+    if (!ch.error) {
+        const delta = document.createElement('span');
+        delta.className = 'size-delta';
+        const sign = ch.new_size >= ch.old_size ? '+' : '';
+        delta.textContent = ch.type === 'create'
+            ? `${ch.new_size} bytes`
+            : `${ch.old_size} → ${ch.new_size} bytes (${sign}${ch.new_size - ch.old_size})`;
+        head.appendChild(delta);
+    }
+    card.appendChild(head);
+
+    if (ch.reasoning) {
+        const r = document.createElement('div');
+        r.className = 'reasoning';
+        r.innerHTML = '<em>Why:</em> ';
+        r.appendChild(document.createTextNode(ch.reasoning));
+        card.appendChild(r);
+    }
+
+    if (ch.error) {
+        const e = document.createElement('div');
+        e.className = 'change-error-msg';
+        e.textContent = ch.error;
+        card.appendChild(e);
+        return card;
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toggle-details';
+    btn.textContent = 'Show diff';
+    card.appendChild(btn);
+
+    const diff = document.createElement('div');
+    diff.className = 'diff-view';
+    card.appendChild(diff);
+
+    btn.addEventListener('click', () => {
+        if (diff.style.display === 'block') {
+            diff.style.display = 'none';
+            btn.textContent = 'Show diff';
+            return;
+        }
+        diff.innerHTML = '';
+        if (ch.type === 'create') {
+            const pre = document.createElement('div');
+            pre.className = 'diff-line-add';
+            pre.textContent = ch.new_content;
+            diff.appendChild(pre);
+        } else {
+            renderSimpleDiff(diff, ch.old_content || '', ch.new_content || '');
+        }
+        diff.style.display = 'block';
+        btn.textContent = 'Hide diff';
+    });
+
+    return card;
+}
+
+function renderSimpleDiff(container, oldText, newText) {
+    const oldLines = oldText.split(/\r?\n/);
+    const newLines = newText.split(/\r?\n/);
+    const maxLen = Math.max(oldLines.length, newLines.length);
+    let lastShown = -100;
+    for (let i = 0; i < maxLen; i++) {
+        const o = oldLines[i] ?? null;
+        const n = newLines[i] ?? null;
+        if (o === n) {
+            if (i - lastShown < 3) {
+                const el = document.createElement('div');
+                el.className = 'diff-line-ctx';
+                el.textContent = '  ' + (o ?? '');
+                container.appendChild(el);
+            }
+            continue;
+        }
+        if (o !== null) {
+            const el = document.createElement('div');
+            el.className = 'diff-line-remove';
+            el.textContent = '- ' + o;
+            container.appendChild(el);
+        }
+        if (n !== null) {
+            const el = document.createElement('div');
+            el.className = 'diff-line-add';
+            el.textContent = '+ ' + n;
+            container.appendChild(el);
+        }
+        lastShown = i;
+    }
+}
+
+async function applySelected() {
+    if (!currentPlan) return;
+
+    const selected = [];
+    agChangesList.querySelectorAll('input[type="checkbox"][data-idx]').forEach(cb => {
+        if (cb.checked && !cb.disabled) selected.push(parseInt(cb.dataset.idx, 10));
+    });
+
+    if (!selected.length) { alert('No changes selected.'); return; }
+    if (!confirm(`Apply ${selected.length} change(s)? Existing files will be backed up.`)) return;
+
+    agApplyBtn.disabled = true;
+    agApplyBtn.textContent = 'Applying…';
+
+    try {
+        const res = await fetch('?api=apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ token: currentPlan.token, indices: selected })
+        });
+        const { json: data } = await parseJsonResponse(res);
+        if (!res.ok || data.ok === false || data.error) {
+            agResults.style.display = 'block';
+            renderErrorInto(agResults, data, res.status);
+            return;
+        }
+
+        agResults.style.display = 'block';
+        agResults.classList.remove('error');
+        agResults.innerHTML = '';
+        const h = document.createElement('h3');
+        h.style.color = '#38bdf8';
+        h.style.fontSize = '0.95rem';
+        h.style.marginBottom = '8px';
+        h.textContent = 'Apply Results';
+        agResults.appendChild(h);
+
+        data.applied.forEach(r => {
+            const line = document.createElement('div');
+            line.style.fontFamily = 'monospace';
+            line.style.fontSize = '0.85rem';
+            line.style.marginBottom = '4px';
+            if (r.status === 'ok') {
+                line.style.color = '#86efac';
+                line.textContent = `✓ ${r.type.toUpperCase()} ${r.path} (${r.bytes} bytes)` +
+                    (r.backup_name ? ` — backup: ${r.backup_name}` : '');
+            } else if (r.status === 'skipped') {
+                line.style.color = '#fbbf24';
+                line.textContent = `- skipped ${r.path}: ${r.reason}`;
+            } else {
+                line.style.color = '#fca5a5';
+                line.textContent = `✗ ${r.path}: ${r.reason}`;
+            }
+            agResults.appendChild(line);
+        });
+
+        if (!data.kept_pending) {
+            agApplyWrap.style.display = 'none';
+            currentPlan = null;
+        }
+    } catch (err) {
+        agResults.style.display = 'block';
+        renderErrorInto(agResults, {
+            error: { code: 'NETWORK', message: err instanceof Error ? err.message : 'Network error.', details: null }
+        }, 0);
+    } finally {
+        agApplyBtn.disabled = false;
+        agApplyBtn.textContent = 'Apply Selected Changes';
+    }
+}
+</script>
+</main>
+<?php
+
+cfc_footer(
+    "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/ai/index.php",
+    "Source Code"
+);
+include_footer();
+close_database();
+?>

@@ -1,0 +1,39 @@
+{
+    "12-34567-89012": {
+        "order_id": "12-34567-89012",
+        "sku": "EBOOK-001",
+        "book_name": "CfCbazar Digital Guide",
+        "download_link": "https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf",
+        "download_count": 1,
+        "first_downloaded_at": "2026-10-30 02:00:45",
+        "last_downloaded_at": "2026-10-30 02:00:45"
+    },
+    "27-15334-95077": {
+        "order_id": "27-15334-95077",
+        "sku": "1204",
+        "book_name": "14 Easy Beginner Recipes \u2013 5 to 30 Min Quick Everyday Meals Printable PDF",
+        "download_link": "https://drive.google.com/drive/folders/13c1IpX6eBqxaRJK9gihWYDS6dklg15xg?usp=drive_link",
+        "download_count": 1,
+        "first_downloaded_at": "2026-11-01 03:41:41",
+        "last_downloaded_at": "2026-11-01 03:41:41"
+    },
+    "18-15386-71019": {
+        "order_id": "18-15386-71019",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "download_count": 4,
+        "first_downloaded_at": "2026-11-08 15:09:47",
+        "last_downloaded_at": "2026-11-09 15:48:41"
+    },
+    "23-15464-86468": {
+        "order_id": "23-15464-86468",
+        "platform": "unknown",
+        "sku": "12104",
+        "book_name": "Budget Friendly 25 Delights",
+        "download_link": "https://drive.google.com/drive/folders/1ZEmdVfS3O_aX3i18K_OIuqFp0azfITQc?usp=drive_link",
+        "download_count": 6,
+        "first_downloaded_at": "2026-11-29 07:23:13",
+        "last_downloaded_at": "2026-11-29 11:38:00"
+    }
+}

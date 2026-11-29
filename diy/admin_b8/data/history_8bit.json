@@ -1,0 +1,34 @@
+{
+    "samples": [
+        {
+            "in_bits": "00000101",
+            "in_hex": "05",
+            "in_dec": 5,
+            "out_bits": "01000001",
+            "out_hex": "41",
+            "out_dec": 65,
+            "char": "A",
+            "learned_at": "2026-11-28T17:00:44+00:00"
+        },
+        {
+            "in_bits": "01000001",
+            "in_hex": "41",
+            "in_dec": 65,
+            "out_bits": "01000010",
+            "out_hex": "42",
+            "out_dec": 66,
+            "char": "B",
+            "learned_at": "2026-11-28T17:01:58+00:00"
+        },
+        {
+            "in_bits": "00000110",
+            "in_hex": "06",
+            "in_dec": 6,
+            "out_bits": "01000000",
+            "out_hex": "40",
+            "out_dec": 64,
+            "char": "@",
+            "learned_at": "2026-11-28T17:17:47+00:00"
+        }
+    ]
+}

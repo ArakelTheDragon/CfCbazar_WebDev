@@ -1,0 +1,19 @@
+{
+    "chars": [
+        {
+            "char": "A",
+            "out_hex": "41",
+            "count": 1
+        },
+        {
+            "char": "B",
+            "out_hex": "42",
+            "count": 1
+        },
+        {
+            "char": "@",
+            "out_hex": "40",
+            "count": 1
+        }
+    ]
+}

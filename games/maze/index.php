@@ -26,13 +26,6 @@ $NEED_LOGIN   = false;
 require_once __DIR__ . '/../../cron_local.php';
 
 // ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
 
 // --- Page metadata -----------------------------------------------------------
 $url        = "/games/maze.php";
@@ -42,6 +35,20 @@ $template   = "Generic";
 $meta_title = "Simple Opensource Maze Game";
 $meta_desc  = "Get to the end, claim rewards, get the highest score.";
 
+// Absolute URL for canonical / share links
+$full_url   = build_full_url($url);
+
+setReturnUrl($url);
+
+// ------------------------
+// System
+// ------------------------
+enforce_https();
+checkSystemFlags();
+if (bootstrap() !== 0) {
+    exit(1);
+}
+
 trackVisit(
     slug:      $url,
     parentUrl: $parent_url,
@@ -49,10 +56,7 @@ trackVisit(
     template:  $template,
     metaTitle: $meta_title,
     metaDesc:  $meta_desc
-);
-setReturnUrl($url);
-
-render_header($title);
+);render_header($title);
 ?>
 
 <style>

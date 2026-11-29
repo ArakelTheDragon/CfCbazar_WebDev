@@ -1,24 +1,62 @@
 <?php
 // /contact.php — CfCbazar Contact Page
 
-require_once __DIR__ . '/includes/reusable.php';
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
 
-$title = "Contact CfCbazar";
-include_header();
-include_menu();
-showAdvertPopup();
-render_top_userbar();
+// ------------------------
+// Load reusable functions
+// ------------------------
+$reusablePath = __DIR__ . '/includes/reusable.php';
+if (!is_file($reusablePath)) {
+    http_response_code(500);
+    exit('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+
+// ------------------------
+// Settings
+// ------------------------
+require_once __DIR__ . '/includes/settings_global.php';
+
+$NEED_SESSION = false;
+$NEED_LOGIN   = false;
+
+// ------------------------
+
+// --- Page metadata -----------------------------------------------------------
+$url        = "/contact.php";
+$parent_url = "/";
+$title      = "Contact CfCbazar";
+$template   = "Generic";
+$meta_title = "Contact CfCbazar | Support & Feedback";
+$meta_desc  = "If you have questions, feedback, or need support — send us a message.";
+
+// Absolute URL for canonical / share links
+$full_url   = build_full_url($url);
+
+setReturnUrl($url);
+
+// ------------------------
+// System
+// ------------------------
+enforce_https();
+checkSystemFlags();
+if (bootstrap() !== 0) {
+    exit(1);
+}
+
+trackVisit(
+    slug:      $url,
+    parentUrl: $parent_url,
+    title:     $title,
+    template:  $template,
+    metaTitle: $meta_title,
+    metaDesc:  $meta_desc
+);
+render_header($title);
 ?>
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title><?= $title ?></title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-
-<link rel="stylesheet" href="/css/styles.css">
-<script src="/js/scripts.js"></script>
 
 <style>
 .contact-card {
@@ -41,9 +79,7 @@ render_top_userbar();
 }
 </style>
 
-</head>
-<body>
-
+<main class="content">
 <div class="container">
 
     <div class="card contact-card">
@@ -75,6 +111,7 @@ render_top_userbar();
     </div>
 
 </div>
+</main>
 
 <script>
 // AJAX contact form
@@ -142,6 +179,11 @@ document.getElementById("contactForm").addEventListener("submit", function(e) {
 });
 </script>
 
-<?php include_footer(); ?>
-</body>
-</html>
+<?php
+cfc_footer(
+    "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/contact.php",
+    "Contact Page Source Code"
+);
+include_footer();
+close_database();
+?>

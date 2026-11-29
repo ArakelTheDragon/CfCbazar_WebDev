@@ -19,12 +19,6 @@ require_once __DIR__ . '/../../includes/settings_global.php';
 $NEED_SESSION = true;
 $NEED_LOGIN   = false;
 
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
 // --- Page metadata -----------------------------------------------------------
 $url        = "/games/word.php";
 $parent_url = "/games/";
@@ -33,6 +27,20 @@ $template   = "Generic";
 $meta_title = "Word Guess Game | CfCbazar";
 $meta_desc  = "Guess the hidden word before the timer runs out.";
 
+// Absolute URL for canonical / share links
+$full_url   = build_full_url($url);
+
+setReturnUrl($url);
+
+// ------------------------
+// System
+// ------------------------
+enforce_https();
+checkSystemFlags();
+if (bootstrap() !== 0) {
+    exit(1);
+}
+
 trackVisit(
     slug:      $url,
     parentUrl: $parent_url,
@@ -40,10 +48,7 @@ trackVisit(
     template:  $template,
     metaTitle: $meta_title,
     metaDesc:  $meta_desc
-);
-setReturnUrl($url);
-
-// ----- Load dictionary -----
+);// ----- Load dictionary -----
 // Note: Loading a massive JSON file on every request is very slow. 
 // We recommend converting it to a line-by-line .txt file for production.
 $dictPath = __DIR__ . '/words_dictionary.json';

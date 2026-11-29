@@ -1,0 +1,234 @@
+{
+    "12-34567-89012": {
+        "order_id": "12-34567-89012",
+        "sku": "EBOOK-001",
+        "book_name": "CfCbazar Digital Guide",
+        "download_link": "https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf",
+        "matched_by": "sku",
+        "completed_at": "2025-01-15 12:34:56"
+    },
+    "12-34567-89013": {
+        "order_id": "12-34567-89013",
+        "sku": "EBOOK-002",
+        "book_name": "Advanced Reselling Handbook",
+        "download_link": "https://cfcbazar.42web.io/downloads/adv_reselling_2025.pdf",
+        "matched_by": "sku",
+        "completed_at": "2025-01-15 13:02:11"
+    },
+    "12-34567-89014": {
+        "order_id": "12-34567-89014",
+        "sku": "",
+        "book_name": "CfCbazar Digital Guide",
+        "download_link": "https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf",
+        "matched_by": "default",
+        "completed_at": "2025-01-15 14:47:33"
+    },
+    "12-34567-89015": {
+        "order_id": "12-34567-89015",
+        "sku": "BUNDLE-3X",
+        "book_name": "CfCbazar Complete Bundle (3 Guides)",
+        "download_link": "https://cfcbazar.42web.io/downloads/bundle_3x.zip",
+        "matched_by": "sku",
+        "completed_at": "2025-01-15 18:12:09"
+    },
+    "12-34567-89016": {
+        "order_id": "12-34567-89016",
+        "sku": "UNKNOWN-OLD-SKU",
+        "book_name": "CfCbazar Digital Guide",
+        "download_link": "https://cfcbazar.42web.io/downloads/ebook_secure_link.pdf",
+        "matched_by": "default",
+        "completed_at": "2025-01-16 09:30:52"
+    },
+    "27-15334-95077": {
+        "order_id": "27-15334-95077",
+        "sku": "1204",
+        "book_name": "14 Easy Beginner Recipes – 5 to 30 Min Quick Everyday Meals Printable PDF",
+        "download_link": "https://drive.google.com/drive/folders/13c1IpX6eBqxaRJK9gihWYDS6dklg15xg?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-10-31 03:01:15"
+    },
+    "04-15382-21685": {
+        "order_id": "04-15382-21685",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-01 04:19:54"
+    },
+    "19-15364-03110": {
+        "order_id": "19-15364-03110",
+        "sku": "1204",
+        "book_name": "14 Easy Beginner Recipes – 5 to 30 Min Quick Everyday Meals Printable PDF",
+        "download_link": "https://drive.google.com/drive/folders/13c1IpX6eBqxaRJK9gihWYDS6dklg15xg?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-05 18:01:03"
+    },
+    "14-15376-92856": {
+        "order_id": "14-15376-92856",
+        "sku": "1295",
+        "book_name": "5 Editable Resume Templates PPTX PowerPoint/Canva | Modern CV Template Bundle",
+        "download_link": "https://drive.google.com/drive/folders/1RijLW7VgVDSwPBQnT4IX1ptycDEhyrpx?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-05 18:01:04"
+    },
+    "06-15393-78542": {
+        "order_id": "06-15393-78542",
+        "sku": "1295",
+        "book_name": "5 Editable Resume Templates PPTX PowerPoint/Canva | Modern CV Template Bundle",
+        "download_link": "https://drive.google.com/drive/folders/1RijLW7VgVDSwPBQnT4IX1ptycDEhyrpx?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-05 18:01:06"
+    },
+    "05-15407-03640": {
+        "order_id": "05-15407-03640",
+        "sku": "12100",
+        "book_name": "Daily Goal Tracker Focus Planner",
+        "download_link": "https://drive.google.com/drive/folders/10l9dEbjetB26XOoG19J5bItdv3Wt6K_B?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-07 06:07:24"
+    },
+    "20-15378-48205": {
+        "order_id": "20-15378-48205",
+        "sku": "1252",
+        "book_name": "Minimalist Line Art Wall Print",
+        "download_link": "https://drive.google.com/drive/folders/1012KuGgDoF9bQjExbNUwAR2w34pK0NQq?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-07 09:55:20"
+    },
+    "18-15386-71019": {
+        "order_id": "18-15386-71019",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-08 14:15:10"
+    },
+    "17-15393-95231": {
+        "order_id": "17-15393-95231",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-09 17:04:54"
+    },
+    "23-15390-54993": {
+        "order_id": "23-15390-54993",
+        "sku": "1284",
+        "book_name": "Discover Your Specialty",
+        "download_link": "https://drive.google.com/drive/folders/1Cpgo8xbRk5e40D8ZwTfnJDprRVrrlosS?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-11 09:34:13"
+    },
+    "02-15435-87035": {
+        "order_id": "02-15435-87035",
+        "sku": "1271",
+        "book_name": "Notion Templates Premium Product Bundle | Budget Tracker • Student Planner",
+        "download_link": "https://drive.google.com/drive/folders/1tlS2r9FeJoh9RPk7ga2IlGWRbYIBRfHL?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-12 14:50:55"
+    },
+    "02-15438-64100": {
+        "order_id": "02-15438-64100",
+        "sku": "1286",
+        "book_name": "5 Proven Ways to Break Your Bad Habits",
+        "download_link": "https://drive.google.com/drive/folders/1U8u7jlUZEZVT1lAR7XPsmavyhmTPe1p8?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-13 03:25:25"
+    },
+    "21-15424-57858": {
+        "order_id": "21-15424-57858",
+        "sku": "1286",
+        "book_name": "5 Proven Ways to Break Your Bad Habits",
+        "download_link": "https://drive.google.com/drive/folders/1U8u7jlUZEZVT1lAR7XPsmavyhmTPe1p8?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-18 16:42:19"
+    },
+    "14-15447-84745": {
+        "order_id": "14-15447-84745",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-20 14:25:28"
+    },
+    "22-15433-37891": {
+        "order_id": "22-15433-37891",
+        "sku": "1243",
+        "book_name": "Undated Digital Budget Planner Full 50-60 Page Layout Guide",
+        "download_link": "https://drive.google.com/drive/folders/1BC1RTbzMFcUxZ1jPWQvWLZnZ8ydQoiKS?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-20 17:43:32"
+    },
+    "14-15451-44674": {
+        "order_id": "14-15451-44674",
+        "sku": "1212",
+        "book_name": "Ultimate Home Cleaning Guide PDF + Checklists & Templates | Digital Print",
+        "download_link": "https://drive.google.com/drive/folders/1VYBeN1sSmd-7_3HZTx3MJY2Vb4d28E6A?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-21 13:37:31"
+    },
+    "23-15439-19253": {
+        "order_id": "23-15439-19253",
+        "sku": "1204",
+        "book_name": "14 Easy Beginner Recipes – 5 to 30 Min Quick Everyday Meals Printable PDF",
+        "download_link": "https://drive.google.com/drive/folders/13c1IpX6eBqxaRJK9gihWYDS6dklg15xg?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-23 03:48:30"
+    },
+    "08-15470-74774": {
+        "order_id": "08-15470-74774",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-23 11:25:43"
+    },
+    "08-15472-17968": {
+        "order_id": "08-15472-17968",
+        "sku": "1283",
+        "book_name": "Ecommerce Simplified eBook",
+        "download_link": "https://drive.google.com/drive/folders/1L0Fa-Hw8kNvpYQkBvXHJoshCc2u1zC8P?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-24 05:00:11"
+    },
+    "27-15441-23908": {
+        "order_id": "27-15441-23908",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-24 20:03:09"
+    },
+    "07-15479-44030": {
+        "order_id": "07-15479-44030",
+        "sku": "1240",
+        "book_name": "Resume Templates",
+        "download_link": "https://drive.google.com/drive/folders/1-tmbVv1cDlCXXuvx1Qv27JXAi2j9Y8Fw?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-24 20:03:11"
+    },
+    "15-15468-12975": {
+        "order_id": "15-15468-12975",
+        "sku": "1283",
+        "book_name": "Ecommerce Simplified eBook",
+        "download_link": "https://drive.google.com/drive/folders/1L0Fa-Hw8kNvpYQkBvXHJoshCc2u1zC8P?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-25 18:21:49"
+    },
+    "18-15466-74800": {
+        "order_id": "18-15466-74800",
+        "sku": "1212",
+        "book_name": "Ultimate Home Cleaning Guide PDF + Checklists & Templates | Digital Print",
+        "download_link": "https://drive.google.com/drive/folders/1VYBeN1sSmd-7_3HZTx3MJY2Vb4d28E6A?usp=drive_link",
+        "matched_by": "sku",
+        "completed_at": "2026-11-26 23:22:59"
+    },
+    "23-15464-86468": {
+        "order_id": "23-15464-86468",
+        "sku": "12104",
+        "book_name": "Budget Friendly 25 Delights",
+        "download_link": "https://drive.google.com/drive/folders/1ZEmdVfS3O_aX3i18K_OIuqFp0azfITQc?usp=drive_link",
+        "matched_by": "sku-corrected",
+        "completed_at": "2026-11-28 11:30:55"
+    }
+}
