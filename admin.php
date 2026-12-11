@@ -4,15 +4,8 @@ ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
 error_reporting(E_ALL);
 
-// Include reusable.php using a relative path to avoid open_basedir restrictions
-// Adjust 'includes/reusable.php' if it is located in a different folder relative to this script
 require_once 'includes/reusable.php'; 
 
-// Note: Ensure your reusable.php or config.php initializes your database connection 
-// using a variable like $conn or $mysqli (e.g., $conn = new mysqli(...);)
-// If your connection variable has a different name, update it below where $conn is used.
-
-// Complete list of tables extracted from the database schema
 $tables = [
     'achievements',
     'bus_schedule',
@@ -31,11 +24,11 @@ $current_table = $_GET['table'] ?? '';
 $action = $_GET['action'] ?? 'list';
 $id = $_GET['id'] ?? null;
 
-// Handle record updates using MySQLi
+// Handle record updates
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
     $table = $_POST['table'];
     if (in_array($table, $tables)) {
-        $primary_key = 'id'; // Assuming 'id' is present as the primary key
+        $primary_key = 'id';
         $record_id = $_POST['id'];
         
         $fields = [];
@@ -45,13 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
         foreach ($_POST as $key => $value) {
             if ($key !== 'update_record' && $key !== 'table' && $key !== 'id') {
                 $fields[] = "`$key` = ?";
-                $types .= "s"; // Treat inputs as strings for binding
+                $types .= "s";
                 $values[] = $value;
             }
         }
         
         if (!empty($fields)) {
-            $values[] = $record_id; // Add ID for the WHERE clause
+            $values[] = $record_id;
             $types .= "s";
             
             $sql = "UPDATE `$table` SET " . implode(', ', $fields) . " WHERE `$primary_key` = ?";
@@ -66,6 +59,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
             } else {
                 $update_error = "Prepare failed: " . $conn->error;
             }
+        }
+    }
+}
+
+// Handle record deletion
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_record'])) {
+    $table = $_POST['table'] ?? '';
+    $record_id = $_POST['id'] ?? '';
+    if (in_array($table, $tables) && $record_id !== '') {
+        $stmt = $conn->prepare("DELETE FROM `$table` WHERE id = ?");
+        if ($stmt) {
+            $stmt->bind_param("s", $record_id);
+            $stmt->execute();
+            $stmt->close();
+            header("Location: admin.php?table=$table&status=deleted");
+            exit;
+        } else {
+            $update_error = "Delete prepare failed: " . $conn->error;
         }
     }
 }
@@ -90,9 +101,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
         form input[type="submit"]:hover { background: #27ae60; }
         .btn { display: inline-block; padding: 5px 10px; background: #3498db; color: white; text-decoration: none; border-radius: 3px; font-size: 12px; }
         .btn:hover { background: #2980b9; }
+        .btn-delete { background: #e74c3c; border: none; color: white; padding: 5px 10px; border-radius: 3px; font-size: 12px; cursor: pointer; }
+        .btn-delete:hover { background: #c0392b; }
         .alert { background: #d4edda; color: #155724; padding: 10px; margin-bottom: 15px; border-radius: 4px; border: 1px solid #c3e6cb; }
         .error { background: #f8d7da; color: #721c24; padding: 10px; margin-bottom: 15px; border-radius: 4px; border: 1px solid #f5c6cb; }
         .table-container { overflow-x: auto; }
+        form.inline { display: inline; margin: 0; }
     </style>
 </head>
 <body>
@@ -107,6 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
 
     <?php if (isset($_GET['status']) && $_GET['status'] === 'updated'): ?>
         <div class="alert">Record updated successfully!</div>
+    <?php endif; ?>
+    <?php if (isset($_GET['status']) && $_GET['status'] === 'deleted'): ?>
+        <div class="alert">Record deleted successfully!</div>
     <?php endif; ?>
 
     <?php if (isset($update_error)): ?>
@@ -172,6 +189,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_record'])) {
                             <td>
                                 <?php if (isset($row['id'])): ?>
                                     <a href="admin.php?table=<?php echo htmlspecialchars($current_table); ?>&action=edit&id=<?php echo $row['id']; ?>" class="btn">Edit</a>
+                                    <form method="POST" action="admin.php?table=<?php echo htmlspecialchars($current_table); ?>" class="inline" onsubmit="return confirm('Delete this record permanently?');">
+                                        <input type="hidden" name="table" value="<?php echo htmlspecialchars($current_table); ?>">
+                                        <input type="hidden" name="id" value="<?php echo htmlspecialchars($row['id']); ?>">
+                                        <button type="submit" name="delete_record" class="btn-delete">Delete</button>
+                                    </form>
                                 <?php else: ?>
                                     N/A
                                 <?php endif; ?>
