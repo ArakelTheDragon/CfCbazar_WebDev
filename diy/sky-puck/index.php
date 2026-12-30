@@ -1,61 +1,23 @@
 <?php
 // /diy/sky-stream-datasheet/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/sky-stream-datasheet/index.php";
-$parent_url = "/diy/sky-stream-datasheet";
-$title      = "Sky Stream Puck & TV - Technical Datasheet Simulator";
-$template   = "Generic";
-$meta_title = "Sky Stream Puck & TV - Technical Datasheet Simulator";
-$meta_desc  = "Interactive Sky Stream Puck and Smart TV interconnect diagram with pinout, cable toggles, and troubleshooting guide.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+cfc_page_init([
+    'url' => "/diy/sky-stream-datasheet/index.php",
+    'parent_url' => "/diy/sky-stream-datasheet",
+    'title' => "Sky Stream Puck & TV - Technical Datasheet Simulator",
+    'template' => "Generic",
+    'meta_title' => "Sky Stream Puck & TV - Technical Datasheet Simulator",
+    'meta_desc' => "Interactive Sky Stream Puck and Smart TV interconnect diagram with pinout, cable toggles, and troubleshooting guide.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 render_header($title);
 ?>
@@ -510,10 +472,8 @@ function toggleCable(cable) {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-stream-datasheet",
     "Sky Stream Datasheet Source Code"
 );
-include_footer();
-close_database();
 ?>

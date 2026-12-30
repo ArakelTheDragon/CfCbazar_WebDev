@@ -11,6 +11,27 @@ if (!function_exists('e')) {
     }
 }
 
+
+if (!function_exists('build_full_url')) {
+    /**
+     * Absolute URL from a public path.
+     * Accepts "/", "/login.php", "login.php", "/diy/", or "/diy/index.php".
+     * Does not use the parent path.
+     */
+    function build_full_url(string $path): string
+    {
+        $base = rtrim(SITE_URL, '/');
+        $path = trim($path);
+        if ($path === '' || $path === '/') {
+            return $base . '/';
+        }
+        if (preg_match('#^https?://#i', $path)) {
+            return $path;
+        }
+        return $base . '/' . ltrim($path, '/');
+    }
+}
+
 if (!function_exists('enforce_https')) {
     function enforce_https(): void {
         /*if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') {
@@ -179,11 +200,12 @@ if (!function_exists('current_session_info')) {
     }
 }
 
+/* session check not used
 if (!function_exists('render_session_popup')) {
     /**
      * Render a floating debug popup with session facts.
      * Call once per page, ideally just before include_footer().
-     */
+     */ /*
     function render_session_popup(): void
     {
         $i = current_session_info();
@@ -254,31 +276,80 @@ if (!function_exists('render_session_popup')) {
         <?php
     }
 }
+*/
 
 if (!function_exists('bootstrap')) {
     /**
      * Read $NEED_* flags and start session / load auth only when required.
-     * Returns 0 on success, 1 on failure.
+     * Returns 0 on success, non-zero on failure (redirect sent before returning).
+     *
+     * Return codes:
+     *   0 = OK
+     *   1 = session_start() failed, or not logged in (NEED_LOGIN)
+     *   2 = not admin (NEED_ADMIN) — redirected to /index.php
      */
     function bootstrap(): int
     {
         global $NEED_SESSION, $NEED_LOGIN, $NEED_CART, $NEED_ADMIN;
 
-        $needSession = !empty($NEED_SESSION) || !empty($NEED_LOGIN) || !empty($NEED_CART) || !empty($NEED_ADMIN);
+        $needSession = !empty($NEED_SESSION) || !empty($NEED_LOGIN)
+                    || !empty($NEED_CART)    || !empty($NEED_ADMIN);
 
-        if ($needSession) {
-            if (session_status() === PHP_SESSION_NONE) {
-                if (!session_start()) {
-                    return 1;
-                }
+        if ($needSession && session_status() === PHP_SESSION_NONE) {
+            if (!@session_start()) {
+                error_log('bootstrap: session_start() failed, refresh the page!');
+                return 1;
             }
         }
 
-        // Optional: enforce login when flag is set
-        if (!empty($NEED_LOGIN)) {
-            if (empty($_SESSION['user_id'])) {
-                // redirect or fail — adjust to your auth flow
-                return 1;
+        // --- Login gate (only runs if NEED_LOGIN is set) ---
+        if (!empty($NEED_LOGIN) && empty($_SESSION['user_id'])) {
+            if (!headers_sent()) {
+                $dest = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+                // Prefer path only; keep query if safe for return
+                $path = parse_url($dest, PHP_URL_PATH);
+                if (!is_string($path) || $path === '') {
+                    $path = '/';
+                }
+                $returnTarget = $path;
+                if (function_exists('isSafeReturnUrl') && isSafeReturnUrl($dest)) {
+                    $returnTarget = $dest;
+                } elseif (function_exists('isSafeReturnUrl') && isSafeReturnUrl($path)) {
+                    $returnTarget = $path;
+                } else {
+                    $returnTarget = '/';
+                }
+                $_SESSION['redirect_after_login'] = $returnTarget;
+                // Cookie also set so login.php getReturnUrl() works even if session key is missed
+                if (function_exists('setReturnUrl')) {
+                    setReturnUrl($returnTarget);
+                }
+                header('Location: /login.php', true, 302);
+            } else {
+                error_log('bootstrap: cannot redirect to /login.php — headers already sent');
+            }
+            return 1;
+        }
+
+        // --- Admin gate (DB-backed; ignores $_SESSION['is_admin']) ---
+        if (!empty($NEED_ADMIN)) {
+            // Ensure the resolver is available even if reusable.php didn't load it.
+            if (!function_exists('getUserStatus')) {
+                $gsPath = __DIR__ . '/getUserStatus.php';
+                if (is_file($gsPath)) {
+                    require_once $gsPath;
+                }
+            }
+
+            $status = function_exists('getUserStatus') ? getUserStatus() : 0;
+
+            if ($status !== 1) {
+                if (!headers_sent()) {
+                    header('Location: /index.php', true, 302);
+                } else {
+                    error_log('bootstrap: cannot redirect to /index.php — headers already sent');
+                }
+                return 2;
             }
         }
 

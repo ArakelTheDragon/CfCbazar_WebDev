@@ -1,42 +1,42 @@
 <?php
 // /diy/r/index.php
 ob_start();
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-
-// Public by default — do NOT force login here
+cfc_page_init([
+    'url' => "/diy/r/index.php",
+    'parent_url' => "/diy",
+    'title' => "URL Shortener",
+    'template' => "Generic",
+    'meta_title' => "URL Shortener – CfCbazar",
+    'meta_desc' => "Create short links with click tracking.",
+    'need_session' => true,
+    'need_login' => false,
+    'need_cart' => false,
+    'need_admin' => false,
+    'set_return_url' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION = true;
 $NEED_LOGIN   = false;
 $NEED_CART    = false;
 $NEED_ADMIN   = false;
-
-enforce_https();
-checkSystemFlags();
 bootstrap(); // may start session if one already exists; does not require login
-
 if (empty($conn)) {
     http_response_code(500);
     echo "Database connection error.";
     ob_end_flush();
     exit;
 }
-
 $SITE_BASE  = 'https://cfcbazar.42web.io';
 $SHORT_PATH = '/diy/r/index.php';
-
-// ============================================================
-// PUBLIC redirect
-// ============================================================
 if (isset($_GET['go'])) {
     $id = intval($_GET['go']);
     if ($id <= 0) {
@@ -45,7 +45,6 @@ if (isset($_GET['go'])) {
         ob_end_flush();
         exit;
     }
-
     $check_stmt = $conn->prepare("SELECT `long`, email FROM short_links WHERE id = ? LIMIT 1");
     if (!$check_stmt) {
         http_response_code(500);
@@ -64,7 +63,6 @@ if (isset($_GET['go'])) {
         exit;
     }
     $check_stmt->close();
-
     if (!preg_match('#^https?://#i', $longUrl)) {
         $longUrl = 'http://' . $longUrl;
     }
@@ -74,14 +72,12 @@ if (isset($_GET['go'])) {
         ob_end_flush();
         exit;
     }
-
     $update = $conn->prepare("UPDATE short_links SET clicks = clicks + 1 WHERE id = ?");
     if ($update) {
         $update->bind_param("i", $id);
         $update->execute();
         $update->close();
     }
-
     $ip         = mb_convert_encoding($_SERVER['REMOTE_ADDR'] ?? 'unknown', 'UTF-8', 'auto');
     $user_agent = mb_convert_encoding(substr($_SERVER['HTTP_USER_AGENT'] ?? 'unknown', 0, 255), 'UTF-8', 'auto');
     $referrer   = mb_convert_encoding(substr($_SERVER['HTTP_REFERER'] ?? '', 0, 255), 'UTF-8', 'auto');
@@ -91,7 +87,6 @@ if (isset($_GET['go'])) {
     elseif (stripos($user_agent, 'Windows') !== false) $platform = 'windows';
     elseif (stripos($user_agent, 'Mac') !== false) $platform = 'mac';
     elseif (stripos($user_agent, 'Linux') !== false) $platform = 'linux';
-
     $log_stmt = $conn->prepare("
         INSERT INTO click_logs (short_id, ip, user_agent, referrer, platform, utm_source, created_at)
         VALUES (?, ?, ?, ?, ?, ?, NOW())
@@ -101,7 +96,6 @@ if (isset($_GET['go'])) {
         $log_stmt->execute();
         $log_stmt->close();
     }
-
     if (!empty($ownerEmail)) {
         $deduct = $conn->prepare("UPDATE workers SET tokens_earned = tokens_earned - 0.01 WHERE email = ?");
         if ($deduct) {
@@ -110,20 +104,14 @@ if (isset($_GET['go'])) {
             $deduct->close();
         }
     }
-
     header("Location: " . $longUrl);
     ob_end_flush();
     exit;
 }
-
-// ============================================================
-// Page (public shell; create/stats only if logged in)
-// ============================================================
 $loggedIn = !empty($_SESSION['user_id']) || !empty($_SESSION['email']) || !empty($_SESSION['user_email']);
 $email    = $_SESSION['email'] ?? ($_SESSION['user_email'] ?? null);
 $shortened = '';
 $error     = '';
-
 if ($loggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['longurl'])) {
     $longUrl = trim($_POST['longurl']);
     if (!$email) {
@@ -169,18 +157,6 @@ if ($loggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['longurl'
         }
     }
 }
-
-$url        = "/diy/r/index.php";
-$parent_url = "/diy";
-$title      = "URL Shortener";
-$template   = "Generic";
-$meta_title = "URL Shortener – CfCbazar";
-$meta_desc  = "Create short links with click tracking.";
-
-trackVisit(
-    slug: $url, parentUrl: $parent_url, title: $title,
-    template: $template, metaTitle: $meta_title, metaDesc: $meta_desc
-);
 
 render_header($title);
 ?>
@@ -263,11 +239,9 @@ render_header($title);
   </div>
 </main>
 <?php
-cfc_footer(
+cfc_page_end(
   "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/r/index.php",
   "URL Shortener Source Code"
 );
-include_footer();
-close_database();
 ob_end_flush();
 ?>

@@ -1,81 +1,31 @@
 <?php
 // /diy/news/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-
+cfc_page_init([
+    'url' => "/diy/news/",
+    'parent_url' => "/diy",
+    'title' => SITE_NAME . " News & Updates",
+    'template' => "Generic",
+    'meta_title' => SITE_NAME . " News & Updates — WorkToken, WorkTHR & platform changes",
+    'meta_desc' => "Latest news and updates from " . SITE_NAME . " including WorkToken and WorkTHR announcements, platform changes, and mining tips.",
+    'need_session' => true,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION       = true;   // needed for getUserStatus() admin check
-// $NEED_LOGIN       = false;
-// $NEED_CART        = false;
-// $NEED_ADMIN         = false;   // 1 — not enforced; page shows admin UI conditionally
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/news/";
-$parent_url = "/diy";
-$title      = SITE_NAME . " News & Updates";
-$template   = "Generic";
-$meta_title = SITE_NAME . " News & Updates — WorkToken, WorkTHR & platform changes";
-$meta_desc  = "Latest news and updates from " . SITE_NAME . " including WorkToken and WorkTHR announcements, platform changes, and mining tips.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);// --------------------------------------------------------------------------
-// Article Data Handling
-// --------------------------------------------------------------------------
 $jsonPath = __DIR__ . '/news.json';
 $articles = [];
 $feedbackMessage = '';
-
-// Load articles from JSON
 if (file_exists($jsonPath)) {
     $jsonData = file_get_contents($jsonPath);
     $data = json_decode($jsonData, true);
-
     if (json_last_error() === JSON_ERROR_NONE) {
         $articles = $data['articles'] ?? [];
     } else {
@@ -84,18 +34,12 @@ if (file_exists($jsonPath)) {
 } else {
     $feedbackMessage = '<div class="error">❌ news.json not found at ' . htmlspecialchars($jsonPath) . '</div>';
 }
-
-// Admin check (uses active session email)
 $status  = getUserStatus();
 $isAdmin = ($status === 1);
-
-// Handle Admin POST Actions
 if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Edit existing article
     if (isset($_POST['article_id'], $_POST['edited_content'])) {
         $id = (int)$_POST['article_id'];
         $editedContent = trim($_POST['edited_content']);
-
         foreach ($articles as &$article) {
             if ((int)$article['id'] === $id) {
                 $article['content'] = $editedContent;
@@ -103,16 +47,12 @@ if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         unset($article);
-
         file_put_contents($jsonPath, json_encode(['articles' => $articles], JSON_PRETTY_PRINT));
         $feedbackMessage = '<div class="success">✅ Article updated successfully.</div>';
     }
-
-    // Add new article
     if (isset($_POST['new_title'], $_POST['new_content'])) {
         $newTitle = trim($_POST['new_title']);
         $newContent = trim($_POST['new_content']);
-
         if ($newTitle !== '' && $newContent !== '') {
             $newId = empty($articles) ? 1 : max(array_column($articles, 'id')) + 1;
             $newArticle = [
@@ -120,15 +60,12 @@ if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 'title'   => $newTitle,
                 'content' => $newContent
             ];
-
             array_unshift($articles, $newArticle);
             file_put_contents($jsonPath, json_encode(['articles' => $articles], JSON_PRETTY_PRINT));
             $feedbackMessage = '<div class="success">✅ New article published successfully.</div>';
         }
     }
 }
-
-// --- render --------------------------------------------------------------
 $safeSiteName = htmlspecialchars(SITE_NAME, ENT_QUOTES, 'UTF-8');
 $safeSiteUrl  = htmlspecialchars(SITE_URL,  ENT_QUOTES, 'UTF-8');
 
@@ -221,10 +158,8 @@ function filterArticles() {
 </script>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/news/index.php",
     "Source Code"
 );
-include_footer();
-close_database();
 ?>

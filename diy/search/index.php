@@ -8,6 +8,13 @@
  */
 declare(strict_types=1);
 
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
 const API_BASE     = 'https://cfcbazar.42web.io/diy/search/api.php';
 const API_SEND     = API_BASE . '?action=predict';
 const API_LEARN    = API_BASE . '?action=learn';
@@ -273,66 +280,23 @@ if ($WORD_LIST !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+cfc_page_init([
+    'url' => '/diy/search/index.php',
+    'parent_url' => '/diy/search',
+    'title' => 'Neural — Word ↔ int64 Sender',
+    'template' => 'Generic',
+    'meta_title' => 'Neural — Word ↔ int64 Sender',
+    'meta_desc' => 'Send words, learn, and retrain the on-site int64 model.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Neural — Word ↔ int64 Sender</title>
-<style>
-  :root{
-    --card:#fff; --ink:#1a2333; --muted:#6b7280;
-    --brand:#0f6e5c; --brand-dark:#0a5345;
-    --learn:#1d4ed8; --learn-dark:#1e40af;
-    --retrain:#b45309; --retrain-dark:#92400e;
-    --err:#b91c1c; --err-bg:#fef2f2; --ok:#065f46; --ok-bg:#ecfdf5;
-    --border:#d1d5db; --code:#f6f8fa;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;padding:28px 20px;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#eef2f7,#f7f9fc);color:var(--ink)}
-  .card{max-width:1000px;margin:0 auto;background:var(--card);border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.08);padding:28px 26px 22px}
-  .brand{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);margin-bottom:6px}
-  h1{font-size:20px;margin:0 0 6px;font-weight:700}
-  .lead{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 20px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  @media(max-width:720px){.grid{grid-template-columns:1fr}}
-  label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-  .hint{font-size:12px;color:var(--muted);margin-top:4px}
-  textarea{width:100%;min-height:180px;padding:12px 14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;border:1.5px solid var(--border);border-radius:8px;outline:none;resize:vertical}
-  textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,110,92,.12)}
-  textarea:disabled{background:#f3f4f6;color:#9ca3af}
-  .actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
-  button{padding:11px 22px;font-size:14px;font-weight:600;color:#fff;border:none;border-radius:8px;cursor:pointer}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  button[value="send"]{background:var(--brand)}
-  button[value="send"]:not(:disabled):hover{background:var(--brand-dark)}
-  button[value="learn"]{background:var(--learn)}
-  button[value="learn"]:not(:disabled):hover{background:var(--learn-dark)}
-  button[value="retrain"]{background:var(--retrain)}
-  button[value="retrain"]:not(:disabled):hover{background:var(--retrain-dark)}
-  .epochs-group{display:inline-flex;align-items:center;gap:8px;padding-left:14px;margin-left:auto;border-left:1px solid #e5e7eb}
-  .epochs-group label{margin:0;font-size:12.5px;color:var(--muted)}
-  input[type=number]{width:70px;padding:9px 10px;font-size:14px;border:1.5px solid var(--border);border-radius:8px}
-  .alert{margin:16px 0 0;padding:11px 14px;border-radius:8px;font-size:13.5px;line-height:1.45}
-  .alert-error{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
-  .alert-ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
-  details{margin-top:16px;border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:#fbfcfe}
-  summary{cursor:pointer;font-weight:600;font-size:13px}
-  pre{margin:10px 0 0;padding:10px 12px;background:var(--code);border-radius:6px;font-size:12px;overflow-x:auto;max-height:280px;border:1px solid #e5e7eb}
-  code.inline{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#eef2f7;padding:1px 5px;border-radius:4px}
-  .footer{font-size:11.5px;color:var(--muted);margin-top:22px;text-align:center}
-  .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;background:#e0f2f1;color:var(--brand-dark)}
-  .badge-err{background:#fef2f2;color:var(--err)}
-  .map-table{width:100%;border-collapse:collapse;margin-top:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
-  .map-table th,.map-table td{padding:6px 8px;text-align:left;border-bottom:1px solid #edf0f4}
-  .map-table th{color:var(--muted)}
-  .map-table td:nth-child(3),.map-table td:nth-child(5){text-align:right;color:var(--brand);font-weight:600}
-  .map-table td.out-of-range{color:#b45309}
-</style>
-</head>
-<body>
+
+<main class="content cfc-embed">
 <main class="card">
   <div class="brand">CfCbazar · Neural</div>
   <h1>Word ↔ int64 Sender, Learner &amp; Retrainer</h1>
@@ -440,5 +404,9 @@ if ($WORD_LIST !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
   </div>
 </main>
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/search/index.php',
+    'Source Code'
+);

@@ -1,62 +1,29 @@
 <?php
 // /games/maze.php — Public Maze Game with Visit Tracking & On-Page Controls
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-
+cfc_page_init([
+    'url' => "/games/maze.php",
+    'parent_url' => "/games/",
+    'title' => "Maze Game",
+    'template' => "Generic",
+    'meta_title' => "Simple Opensource Maze Game",
+    'meta_desc' => "Get to the end, claim rewards, get the highest score.",
+    'need_session' => false,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION = false;
 $NEED_LOGIN   = false;
 
-// Cron
-require_once __DIR__ . '/../../cron_local.php';
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/games/maze.php";
-$parent_url = "/games/";
-$title      = "Maze Game";
-$template   = "Generic";
-$meta_title = "Simple Opensource Maze Game";
-$meta_desc  = "Get to the end, claim rewards, get the highest score.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);render_header($title);
+render_header($title);
 ?>
 
 <style>
@@ -257,10 +224,8 @@ trackVisit(
 </script>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/maze.php",
     "Maze Game Source Code"
 );
-include_footer();
-close_database();
 ?>

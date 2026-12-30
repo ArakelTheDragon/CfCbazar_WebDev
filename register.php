@@ -1,25 +1,34 @@
 <?php
 // /register.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+$reusablePath = __DIR__ . '/includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/includes/settings_global.php';
 
-require_once __DIR__ . '/includes/reusable.php';
+cfc_page_init([
+    'url'        => '/register.php',
+    'parent_url' => '/',
+    'title'      => 'Register | ' . SITE_NAME,
+    'template'   => 'Generic',
+    'meta_title' => 'Register | ' . SITE_NAME,
+    'meta_desc'  => 'Create your ' . SITE_NAME . ' account to access tools, games, guides and more.',
+    'need_session' => true,
+    'set_return_url' => true,
+    'track' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-if (!checkSystemFlags($conn)) {
-    exit;
-}
-
+// --- POST / AJAX handling ----------------------------------------------------
 $errors = [];
 $email  = $_POST['email'] ?? '';
 $pass1  = $_POST['password_1'] ?? '';
 $pass2  = $_POST['password_2'] ?? '';
 
-// ---- AJAX path: respond with JSON, let the browser call mail.php -------------
 $isAjax = ($_SERVER['REQUEST_METHOD'] === 'POST'
            && isset($_POST['reg_user'])
            && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest');
@@ -54,13 +63,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
         $verify_token   = bin2hex(random_bytes(16));
         $verify_code    = random_int(100000, 999999);
         $verify_expires = date('Y-m-d H:i:s', time() + 3600);
-        $wallet_address = '';
+        $registered_at  = date('Y-m-d H:i:s');
 
         $ins = $conn->prepare("
             INSERT INTO users
               (email, password, email_verified,
                verify_token, verify_code, verify_expires,
-               status, wallet_address)
+               status, registered_at)
             VALUES (?, ?, 0, ?, ?, ?, 5, ?)
         ");
 
@@ -74,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
                 $verify_token,
                 $verify_code,
                 $verify_expires,
-                $wallet_address
+                $registered_at
             );
 
             if ($ins->execute()) {
@@ -85,9 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
                 $chk->store_result();
 
                 if ($chk->num_rows === 0) {
-                    $wst = $conn->prepare("INSERT INTO workers (worker_name, email) VALUES (?, ?)");
+                    $wst = $conn->prepare("INSERT INTO workers (email, email_from, download, xp) VALUES (?, ?, 0, 0)");
                     if ($wst) {
-                        $wst->bind_param('ss', $email, $email);
+                        $wst->bind_param('ss', $email, $full_url);
                         if (!$wst->execute()) {
                             error_log("Worker insert failed: " . $wst->error);
                             $errors[] = "Could not create worker record.";
@@ -97,35 +106,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
                 }
                 $chk->close();
 
-                // Hand the code back to the browser so it can call mail.php.
+                // AJAX path — hand the code back to the browser
                 if (empty($errors) && $isAjax) {
                     header('Content-Type: application/json; charset=utf-8');
                     echo json_encode([
                         'success'     => true,
                         'email'       => $email,
                         'verify_code' => (string)$verify_code,
-                        'redirect'    => 'verify.php?email=' . urlencode($email),
+                        'redirect'    => SITE_URL . '/verify.php?email=' . urlencode($email),
                     ]);
                     exit;
                 }
 
-                // Non-AJAX fallback: keep the old server-side call so nothing breaks.
+                // Non-AJAX fallback — server-side mail
                 if (empty($errors)) {
-                    $api_url = "https://cfcbazar.42web.io/mail.php";
+                    $api_url = SITE_URL . '/mail.php';
                     $data = [
-                        'email'   => $email,
-                        'subject' => 'CfCbazar – Verification',
-                        'heading' => 'CfCbazar Verification',
-                        'intro'   => 'You requested a verification code:',
-                        'message' => "Your CfCbazar verification code is: {$verify_code}\n\nIt expires in 1 hour.",
-                        'footer_note' => 'If you did not request this, you can safely ignore this email.'
+                        'email'       => $email,
+                        'subject'     => SITE_NAME . ' – Verification',
+                        'heading'     => SITE_NAME . ' Verification',
+                        'intro'       => 'You requested a verification code:',
+                        'message'     => 'Your ' . SITE_NAME . ' verification code is: ' . $verify_code . "\n\nIt expires in 1 hour.",
+                        'footer_note' => 'If you did not request this, you can safely ignore this email.',
                     ];
                     $opts = [
                         'http' => [
                             'header'  => "Content-Type: application/x-www-form-urlencoded\r\n",
                             'method'  => 'POST',
-                            'content' => http_build_query($data)
-                        ]
+                            'content' => http_build_query($data),
+                        ],
                     ];
                     $ctx    = stream_context_create($opts);
                     $resp   = @file_get_contents($api_url, false, $ctx);
@@ -134,8 +143,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
                     if (isset($result['error'])) {
                         $errors[] = "Email error: " . $result['error'];
                     } else {
-                        header("Location: verify.php?email=" . urlencode($email));
-                        exit();
+                        header("Location: " . SITE_URL . "/verify.php?email=" . urlencode($email));
+                        exit;
                     }
                 }
             } else {
@@ -153,52 +162,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_user'])) {
     }
 }
 
-// Layout
-$title = "Register – CfCbazar";
-include_header($title);
-include_menu();
-render_top_userbar();
+// --- Track visit (GET or non-AJAX POST that fell through to render) ----------
+trackVisit(
+    slug:      $url,
+    parentUrl: $parent_url,
+    title:     $title,
+    template:  $template,
+    metaTitle: $meta_title,
+    metaDesc:  $meta_desc
+);
+
+// --- render ------------------------------------------------------------------
+render_header($title);
 ?>
 
-<main class="container" style="max-width:480px; margin: 3rem auto;">
-    <div class="card">
-        <h2 class="page-title" style="text-align:center; margin-bottom:1.5rem;">Register</h2>
+<main class="content">
+    <div class="container" style="max-width:480px; margin: 3rem auto;">
+        <div class="card">
+            <h2 class="page-title" style="text-align:center; margin-bottom:1.5rem;">Register</h2>
 
-        <div id="reg-errors" class="message error" style="display:none;"></div>
+            <div id="reg-errors" class="message error" style="display:none;"></div>
 
-        <form id="registerForm" method="post" action="register.php" autocomplete="off">
-            <div class="form-group">
-                <label for="email">Email</label>
-                <input type="email" id="email" name="email"
-                       value="<?= htmlspecialchars($email) ?>" required>
-            </div>
+            <?php if (!empty($errors)): ?>
+                <div class="message error" style="margin-bottom:1rem;">
+                    <?php foreach ($errors as $err): ?>
+                        <p><?= htmlspecialchars($err) ?></p>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
 
-            <div class="form-group">
-                <label for="password_1">Password</label>
-                <input type="password" id="password_1" name="password_1" required>
-            </div>
+            <form id="registerForm" method="post" action="<?= htmlspecialchars(SITE_URL) ?>/register.php" autocomplete="off">
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email"
+                           value="<?= htmlspecialchars($email) ?>" required>
+                </div>
 
-            <div class="form-group">
-                <label for="password_2">Confirm Password</label>
-                <input type="password" id="password_2" name="password_2" required>
-            </div>
+                <div class="form-group">
+                    <label for="password_1">Password</label>
+                    <input type="password" id="password_1" name="password_1" required>
+                </div>
 
-            <div class="form-group">
-                <button type="submit" class="btn btn-primary" name="reg_user" id="regBtn">Register</button>
-            </div>
+                <div class="form-group">
+                    <label for="password_2">Confirm Password</label>
+                    <input type="password" id="password_2" name="password_2" required>
+                </div>
 
-            <p style="margin-top:1.2rem; text-align:center;">
-                Already a member? <a href="login.php">Sign in</a>
-            </p>
-        </form>
+                <div class="form-group">
+                    <button type="submit" class="btn btn-primary" name="reg_user" id="regBtn">Register</button>
+                </div>
+
+                <p style="margin-top:1.2rem; text-align:center;">
+                    Already a member? <a href="<?= htmlspecialchars(SITE_URL) ?>/login.php">Sign in</a>
+                </p>
+            </form>
+        </div>
     </div>
 </main>
 
 <script>
-document.getElementById("registerForm").addEventListener("submit", function(e) {
+document.getElementById("registerForm").addEventListener("submit", function (e) {
     e.preventDefault();
 
-    const form      = e.target;
     const btn       = document.getElementById("regBtn");
     const errBox    = document.getElementById("reg-errors");
     const email     = document.getElementById("email").value.trim();
@@ -217,6 +242,9 @@ document.getElementById("registerForm").addEventListener("submit", function(e) {
         btn.textContent = "Register";
     };
 
+    const siteName = <?= json_encode(SITE_NAME, JSON_UNESCAPED_UNICODE) ?>;
+    const mailUrl  = <?= json_encode(SITE_URL . '/mail.php', JSON_UNESCAPED_UNICODE) ?>;
+
     // Step 1 — create the user
     const body = new URLSearchParams({
         reg_user:   "1",
@@ -225,7 +253,7 @@ document.getElementById("registerForm").addEventListener("submit", function(e) {
         password_2: password2
     });
 
-    fetch("register.php", {
+    fetch(<?= json_encode(SITE_URL . '/register.php', JSON_UNESCAPED_UNICODE) ?>, {
         method: "POST",
         headers: {
             "Content-Type": "application/x-www-form-urlencoded",
@@ -243,14 +271,14 @@ document.getElementById("registerForm").addEventListener("submit", function(e) {
         // Step 2 — send the verification email
         const mailBody = new URLSearchParams({
             email:   data.email,
-            subject: "CfCbazar – Verification",
-            heading: "CfCbazar Verification",
+            subject: siteName + " – Verification",
+            heading: siteName + " Verification",
             intro:   "You requested a verification code:",
-            message: "Your CfCbazar verification code is: " + data.verify_code + "\n\nIt expires in 1 hour.",
+            message: "Your " + siteName + " verification code is: " + data.verify_code + "\n\nIt expires in 1 hour.",
             footer_note: "If you did not request this, you can safely ignore this email."
         });
 
-        return fetch("/mail.php", {
+        return fetch(mailUrl, {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: mailBody
@@ -270,4 +298,9 @@ document.getElementById("registerForm").addEventListener("submit", function(e) {
 });
 </script>
 
-<?php include_footer(); ?>
+<?php
+cfc_page_end(
+    "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/register.php",
+    "Source Code"
+);
+?>

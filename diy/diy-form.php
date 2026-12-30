@@ -1,61 +1,35 @@
 <?php
-/**
- * DIY tools catalog editor.
- * File: /diy/diy-form.php
- * Add, edit, or remove cards on /diy/index.php (admin only).
- */
 declare(strict_types=1);
-
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
-
 $reusablePath = __DIR__ . '/../includes/reusable.php';
 if (!is_file($reusablePath)) {
     die('Error: /includes/reusable.php library missing.');
 }
 require_once $reusablePath;
 require_once __DIR__ . '/../includes/settings_global.php';
-
+cfc_page_init([
+    'url' => '/diy/diy-form.php',
+    'parent_url' => '/diy',
+    'title' => 'DIY Tools Editor',
+    'template' => 'Generic',
+    'meta_title' => 'DIY Tools Editor',
+    'meta_desc' => 'Add or edit tools listed on the DIY tools page.',
+    'need_session' => true,
+    'need_login' => true,
+    'need_admin' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION = true;
 $NEED_LOGIN   = true;
 $NEED_ADMIN   = false;
-
-$url        = '/diy/diy-form.php';
-$parent_url = '/diy';
-$title      = 'DIY Tools Editor';
-$template   = 'Generic';
-$meta_title = 'DIY Tools Editor';
-$meta_desc  = 'Add or edit tools listed on the DIY tools page.';
-
-$full_url = function_exists('build_full_url') ? build_full_url($url) : (SITE_URL . $url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
 if (function_exists('setReturnUrl')) {}
-
 $status  = getUserStatus();
 $isAdmin = ((int) $status === 1);
 if (!$isAdmin) {
     http_response_code(403);
+
     render_header($title);
     echo '<main class="container"><div class="card"><p>Admin access required.</p><p><a href="/diy/">Back to DIY tools</a></p></div></main>';
     include_footer();
@@ -297,9 +271,7 @@ echo '<main class="container">';
 <?php
 echo '</main>';
 
-cfc_footer(
+cfc_page_end(
     'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/diy-form.php',
     'DIY Form Source'
 );
-include_footer();
-close_database();

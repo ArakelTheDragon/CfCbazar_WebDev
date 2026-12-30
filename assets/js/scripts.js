@@ -50,6 +50,45 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // -------------------------
+    // eBay featured rotator
+    // Rotates featured eBay listing cards every N ms (default 8000).
+    // Configured via data-rotate-ms on #ebayRotator (set by ebay_renderFeaturedCards).
+    // Pauses on hover / focus for accessibility. No-op if not present on the page.
+    // -------------------------
+    const ebayRotator = document.getElementById('ebayRotator');
+    if (ebayRotator) {
+        const ebayCards = ebayRotator.querySelectorAll('.ebay-card');
+        if (ebayCards.length > 1) {
+            const rotateMs = parseInt(ebayRotator.dataset.rotateMs, 10) || 8000;
+            let ebayIdx = 0;
+            let ebayPaused = false;
+            let ebayTimer = null;
+
+            const startEbayRotate = () => {
+                if (ebayTimer) clearInterval(ebayTimer);
+                ebayTimer = setInterval(() => {
+                    if (ebayPaused) return;
+                    ebayCards[ebayIdx].classList.remove('active');
+                    ebayIdx = (ebayIdx + 1) % ebayCards.length;
+                    ebayCards[ebayIdx].classList.add('active');
+                }, rotateMs);
+            };
+
+            ebayRotator.addEventListener('mouseenter', () => { ebayPaused = true; });
+            ebayRotator.addEventListener('mouseleave', () => { ebayPaused = false; });
+            ebayRotator.addEventListener('focusin',    () => { ebayPaused = true; });
+            ebayRotator.addEventListener('focusout',   () => { ebayPaused = false; });
+
+            // Pause when tab is hidden (saves CPU/battery, avoids burst on return)
+            document.addEventListener('visibilitychange', () => {
+                ebayPaused = document.hidden;
+            });
+
+            startEbayRotate();
+        }
+    }
+
+    // -------------------------
     // QR code generation
     // -------------------------
     const qrCanvas = document.getElementById('qr-canvas');

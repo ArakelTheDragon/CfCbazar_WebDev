@@ -26,44 +26,33 @@ if (!is_file($reusablePath)) {
 require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
 
-$NEED_SESSION = false;
-$NEED_LOGIN = false;
-$NEED_CART = false;
-$NEED_ADMIN = false;
-
-$url = $articleUrl;
-$parent_url = '/diy/sky-fix/';
-$title = $articleTitle;
-$template = 'Generic';
-$meta_title = $articleTitle . ' — CfCbazar Sky Fix';
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
 $plainDescription = trim(preg_replace('/\s+/', ' ', $articleContent) ?? $articleContent);
 $meta_desc = function_exists('mb_substr') ? mb_substr($plainDescription, 0, 160) : substr($plainDescription, 0, 160);
 
-if (function_exists('trackVisit')) {
-    trackVisit($url, $parent_url, $title, $template, $meta_title, $meta_desc);
-}
+cfc_page_init([
+    'url' => $articleUrl,
+    'parent_url' => '/diy/sky-fix/',
+    'title' => $articleTitle,
+    'template' => 'Generic',
+    'meta_title' => $articleTitle . ' — CfCbazar Sky Fix',
+    'meta_desc' => $meta_desc,
+    'need_session' => false,
+    'need_login' => false,
+    'need_cart' => false,
+    'need_admin' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+
 render_header($title);
 echo '<main class="content"><div class="container">';
 echo '<h1>' . htmlspecialchars($articleTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</h1>';
 echo '<div class="card">' . nl2br(htmlspecialchars($articleContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</div>';
 echo '<p style="margin-top:20px"><a href="/diy/sky-fix/index.php">&larr; Back to Sky Fix Center</a></p>';
 echo '</div></main>';
-if (function_exists('cfc_footer')) {
-    cfc_footer('https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-fix', $articleTitle . ' Source Code');
-}
-include_footer();
-close_database();
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-fix',
+    $articleTitle . ' Source Code'
+);

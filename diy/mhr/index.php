@@ -1,94 +1,53 @@
 <?php
 // /diy/mhr/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/mhr/index.php";
-$parent_url = "/diy/mhr";
-$title      = "MHR Portal - Search Accounts";
-$template   = "Generic";
-$meta_title = "MHR Portal - Search Accounts";
-$meta_desc  = "Search MHR accounts, verify callers, and open account records.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-// --- Local notice include ----------------------------------------------------
 include __DIR__ . '/notice.php';
-
-// --- Data directories --------------------------------------------------------
+cfc_page_init([
+    'url' => "/diy/mhr/index.php",
+    'parent_url' => "/diy/mhr",
+    'title' => "MHR Portal - Search Accounts",
+    'template' => "Generic",
+    'meta_title' => "MHR Portal - Search Accounts",
+    'meta_desc' => "Search MHR accounts, verify callers, and open account records.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $dataDir     = __DIR__ . '/data';
 $contactsDir = $dataDir . '/contacts';
 $accountsFile = $dataDir . '/accounts.json';
-
 if (!file_exists($dataDir)) mkdir($dataDir, 0777, true);
 if (!file_exists($contactsDir)) mkdir($contactsDir, 0777, true);
 if (!file_exists($accountsFile)) file_put_contents($accountsFile, json_encode([]));
-
 function getAccounts(string $file): array {
     return json_decode(file_get_contents($file), true) ?: [];
 }
-
 $message     = '';
 $selectedAcc = null;
-
-// --- Verification & Open Gate Logic -----------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'verify_and_open') {
     $accNum  = $_POST['acc_num'] ?? '';
     $channel = $_POST['channel'] ?? '';
     $accounts = getAccounts($accountsFile);
     $acc = $accounts[$accNum] ?? null;
-
     if ($acc) {
         $verified = false;
         $auditLog = "";
-
         $storedPass   = $acc['calling_password'] ?? '';
         $storedMaiden = $acc['maiden_name'] ?? '';
         $storedDD     = $acc['dd_last2'] ?? '';
         $storedCard4  = $acc['card_last4'] ?? '';
-
         if ($channel === 'backoffice') {
             $verified = true;
             $auditLog = "Opened directly via Backoffice.";
         } elseif ($channel === 'phone') {
             $confirmedDetails = isset($_POST['confirm_details']);
             $isHolder = $_POST['is_holder'] ?? 'no';
-
             if (!$confirmedDetails) {
                 $message = "❌ Name and address MUST be confirmed first.";
             } else {
@@ -105,7 +64,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     } else {
                         $fallback = $_POST['fallback_type'] ?? '';
                         $fallbackVal = trim($_POST['fallback_value'] ?? '');
-
                         if ($fallback === 'maiden' && $storedMaiden !== '' && strtolower($fallbackVal) === strtolower($storedMaiden)) {
                             $verified = true;
                             $auditLog = "Phone Access: Verified via Mother's Maiden Name.";
@@ -131,7 +89,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 }
             }
         }
-
         if ($verified) {
             $cFile = $contactsDir . '/' . $accNum . '.json';
             $contacts = file_exists($cFile) ? (json_decode(file_get_contents($cFile), true) ?: []) : [];
@@ -144,18 +101,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'timestamp'    => date('Y-m-d H:i:s'),
             ];
             file_put_contents($cFile, json_encode($contacts, JSON_PRETTY_PRINT));
-
             header("Location: account.php?acc=" . urlencode($accNum));
             exit();
         }
     }
 }
-
-// --- Search ------------------------------------------------------------------
 $search = trim($_GET['search'] ?? '');
 $allAccounts = getAccounts($accountsFile);
 $filteredAccounts = [];
-
 if ($search !== '') {
     foreach ($allAccounts as $acc) {
         if (
@@ -169,20 +122,9 @@ if ($search !== '') {
 } else {
     $filteredAccounts = $allAccounts;
 }
-
 if (isset($_GET['select_acc']) && isset($allAccounts[$_GET['select_acc']])) {
     $selectedAcc = $allAccounts[$_GET['select_acc']];
 }
-
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
 
 render_header($title);
 ?>
@@ -381,10 +323,8 @@ function togglePass() {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/mhr",
     "MHR Portal Source Code"
 );
-include_footer();
-close_database();
 ?>

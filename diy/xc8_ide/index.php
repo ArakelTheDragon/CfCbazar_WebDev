@@ -1,70 +1,24 @@
 <?php
 // /diy/xc8_ide/index.php
-// Documentation page for the XC8 Simple IDE
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-//require_once __DIR__ . '/includes/settings_local.php'; // deleted
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN         = false;   // 1
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
+cfc_page_init([
+    'url' => "diy/xc8_ide/index.php",
+    'parent_url' => "diy",
+    'title' => "XC8 Simple IDE — Cross-Platform PIC Compile Front-End",
+    'template' => "Generic",
+    'meta_title' => "XC8 Simple IDE - Minimal Cross-Platform PIC Compile Front-End",
+    'meta_desc' => "A minimal Python Tkinter IDE for compiling PIC projects with Microchip XC8 v4.00. Runs on Windows, Linux and macOS, supports any XC8 device (PIC10/12/16/18), and writes the HEX file next to your source.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// --- Page metadata -----------------------------------------------------------
-$url        = "diy/xc8_ide/index.php";
-$parent_url = "diy";
-$title      = "XC8 Simple IDE — Cross-Platform PIC Compile Front-End";
-$template   = "Generic";
-$meta_title = "XC8 Simple IDE - Minimal Cross-Platform PIC Compile Front-End";
-$meta_desc  = "A minimal Python Tkinter IDE for compiling PIC projects with Microchip XC8 v4.00. Runs on Windows, Linux and macOS, supports any XC8 device (PIC10/12/16/18), and writes the HEX file next to your source.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {          // starts session only if $NEED_* flags require it
-    exit(1);
-}
-
-custom_edge_protection($conn);
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-// <head>, CSS/JS from /assets/, nav
 render_header($title, $meta_desc);
 
 // --- page body (high-level functions only) ---
@@ -373,10 +327,8 @@ echo '</div>';
 echo '</main>';
 
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/xc8_ide/index.php",
     "Source Code"
 );
-include_footer();
-close_database();
 ?>

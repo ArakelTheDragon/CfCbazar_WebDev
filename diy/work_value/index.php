@@ -1,53 +1,27 @@
 <?php
-// /diy/work-value/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
+// /diy/work_value/index.php
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
 
-// ------------------------
+cfc_page_init([
+    'url' => '/diy/work-value/index.php',
+    'parent_url' => '/diy/work-value',
+    'title' => 'Work Value Directory | CfCbazar',
+    'template' => 'Generic',
+    'meta_title' => '💼 Work Value Directory | CfCbazar',
+    'meta_desc' => "Submit and explore real-world work values in USD. CfCbazar's Work Value Directory helps estimate fair compensation for professions, products, and services.",
+    'need_session' => true,
+    'track' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// Page metadata
-// ------------------------
-$url        = "/diy/work-value/index.php";
-$parent_url = "/diy/work-value";
-$title      = "Work Value Directory | CfCbazar";
-$template   = "Generic";
-$meta_title = "💼 Work Value Directory | CfCbazar";
-$meta_desc  = "Submit and explore real-world work values in USD. CfCbazar's Work Value Directory helps estimate fair compensation for professions, products, and services.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
 // ------------------------
 // Flash message (PRG pattern)
 // ------------------------
@@ -207,10 +181,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/work-value",
     "Work Value Directory Source Code"
 );
-include_footer();
-close_database();
 ?>

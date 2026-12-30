@@ -1,13 +1,32 @@
 <?php
-session_start();
+// games/squares/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// --- CONFIG ---
+cfc_page_init([
+    'url' => '/games/squares/index.php',
+    'parent_url' => '/games/squares',
+    'title' => 'Dice Board Game',
+    'template' => 'Generic',
+    'meta_title' => 'Dice Board Game',
+    'meta_desc' => 'Dice Board Game',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'need_session' => true,
+    'need_login' => false,
+    'to_be_synced_with_git' => true,
+]);
+
 $BOARD_SIZE = 40;
-$WIN_RATE = 0.20;     // 20% chance to win
-$WIN_AMOUNT = 5;      // +5 WorkTHR
-$LOSS_AMOUNT = -2;    // -2 WorkTHR
+$WIN_RATE = 0.20;
+$WIN_AMOUNT = 5;
+$LOSS_AMOUNT = -2;
 
-// --- INIT ---
 if (!isset($_SESSION['pos'])) $_SESSION['pos'] = 0;
 if (!isset($_SESSION['roll'])) $_SESSION['roll'] = null;
 if (!isset($_SESSION['laps'])) $_SESSION['laps'] = 0;
@@ -16,69 +35,53 @@ if (!isset($_SESSION['workthr'])) $_SESSION['workthr'] = 10;
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
+    $action = (string) ($_POST['action'] ?? '');
 
-    /* --- ADD 10 WorkTHR --- */
     if ($action === 'add10') {
         $_SESSION['workthr'] += 10;
-        $message = "Added +10 WorkTHR.";
+        $message = 'Added +10 WorkTHR.';
     }
 
-    /* --- ROLL DICE --- */
     if ($action === 'roll') {
-
         if ($_SESSION['workthr'] <= 0) {
-            $message = "Not enough WorkTHR — press Add 10 WorkTHR.";
+            $message = 'Not enough WorkTHR — press Add 10 WorkTHR.';
         } else {
-
             $roll = random_int(1, 6);
             $_SESSION['roll'] = $roll;
-
-            $old = $_SESSION['pos'];
-            $new = $old + $roll;
-
-            if ($new >= $BOARD_SIZE) {
-                $new %= $BOARD_SIZE;
+            $oldPos = (int) $_SESSION['pos'];
+            $newPos = $oldPos + $roll;
+            if ($newPos >= $BOARD_SIZE) {
+                $newPos %= $BOARD_SIZE;
                 $_SESSION['laps']++;
             }
-
-            $_SESSION['pos'] = $new;
-
-            /* --- WorkTHR win/lose logic --- */
-            $chance = mt_rand() / mt_getrandmax(); // 0–1 float
-
+            $_SESSION['pos'] = $newPos;
+            $chance = mt_rand() / mt_getrandmax();
             if ($chance <= $WIN_RATE) {
                 $_SESSION['workthr'] += $WIN_AMOUNT;
                 $message = "You rolled $roll and WON +$WIN_AMOUNT WorkTHR!";
             } else {
                 $_SESSION['workthr'] += $LOSS_AMOUNT;
-                $message = "You rolled $roll and lost " . abs($LOSS_AMOUNT) . " WorkTHR.";
+                $message = 'You rolled ' . $roll . ' and lost ' . abs($LOSS_AMOUNT) . ' WorkTHR.';
             }
         }
     }
 
-    /* --- RESET GAME --- */
     if ($action === 'reset') {
         $_SESSION['pos'] = 0;
         $_SESSION['roll'] = null;
         $_SESSION['laps'] = 0;
         $_SESSION['workthr'] = 10;
-        $message = "Game reset.";
+        $message = 'Game reset.';
     }
 }
 
-$pos  = $_SESSION['pos'];
+$pos = (int) $_SESSION['pos'];
 $roll = $_SESSION['roll'];
-$laps = $_SESSION['laps'];
+$laps = (int) $_SESSION['laps'];
 $workthr = $_SESSION['workthr'];
-?>
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<title>Dice Board Game</title>
 
-<link rel="stylesheet" href="/assets/css/styles.css">
+render_header($title, $meta_desc);
+?>
 
 <style>
 /* ============================================================
@@ -100,8 +103,13 @@ $workthr = $_SESSION['workthr'];
 .board-grid {
     display: grid;
     grid-template-columns: repeat(10, 1fr);
-    gap: 10px;
-    margin-bottom: 25px;
+    gap: 6px;
+    margin-bottom: 20px;
+}
+@media (max-width: 600px) {
+  .board-grid { gap: 3px; }
+  .square { font-size: 10px; }
+  .pawn { width: 18px; height: 18px; }
 }
 
 .square {
@@ -161,10 +169,7 @@ $workthr = $_SESSION['workthr'];
     color: #777;
 }
 </style>
-</head>
-
-<body>
-
+<main class="content cfc-embed">
 <div class="container">
 
 <h1 class="page-title">🎲 Dice Board Game</h1>
@@ -201,7 +206,7 @@ $workthr = $_SESSION['workthr'];
 
         <!-- RESULTS BOX -->
         <div class="results-box <?= ($workthr <= 0 ? 'warning' : '') ?>">
-            <strong><?= $message ?: "—" ?></strong><br>
+            <strong><?= htmlspecialchars($message !== '' ? $message : '—') ?></strong><br>
             <strong>Square:</strong> <?= $pos + 1 ?><br>
             <strong>Last roll:</strong> <?= $roll ?: "—" ?><br>
             <strong>Laps:</strong> <?= $laps ?><br>
@@ -217,6 +222,9 @@ $workthr = $_SESSION['workthr'];
 </div>
 
 </div>
-
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/squares/index.php',
+    'Source Code'
+);

@@ -1,62 +1,28 @@
 <?php
-// index.php
-
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
+// c.php
 $reusablePath = __DIR__ . '/includes/reusable.php';
-
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/includes/settings_global.php';
 
-
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-require_database_connection();
-checkSystemFlags();
-trackVisit("index-main");
-
-// ------------------------
-// User
-// ------------------------
-session_check();
-$email = null;
-$is_logged_in = is_logged_in($email);
-$csrf = csrf_token(); // Optional
-
-// ------------------------
-// Layout
-// ------------------------
-$title = "CfCbazar - Smart Deals, DIY, Games, Music & the WorkToken";
-include_header($title);
-include_menu();
-
-showAdvertPopup();
-//render_top_userbar();
+cfc_page_init([
+    'url' => '/c.php',
+    'parent_url' => '/',
+    'title' => 'Cookie Policy | CfCbazar - Digital Guides & Storefronts',
+    'template' => 'Generic',
+    'meta_title' => 'Cookie Policy | CfCbazar - Digital Guides & Storefronts',
+    'meta_desc' => 'Learn how CfCbazar uses cookies to enhance your experience across our digital guides, storefronts, and services. Manage preferences and understand third-party usage.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cookie Policy | CfCbazar - Digital Guides & Storefronts</title>
-  <meta name="description" content="Learn how CfCbazar uses cookies to enhance your experience across our digital guides, storefronts, and services. Manage preferences and understand third-party usage." />
-  <meta name="keywords" content="CfCbazar cookie policy, cookie usage, privacy, digital storefronts, guide platform, user preferences, analytics cookies" />
-  <meta name="author" content="CfCbazar" />
-  <meta name="robots" content="index, follow" />
-  <link rel="canonical" href="https://cfcbazar.42web.io/cookie-policy" />
-  <style>
+<style>
     body {
       font-family: Arial, sans-serif;
       max-width: 800px;
@@ -97,9 +63,8 @@ showAdvertPopup();
       text-decoration: underline;
     }
   </style>
-</head>
-<body>
-  <h1>Cookie Policy for CfCbazar</h1>
+<main class="content cfc-embed">
+<h1>Cookie Policy for CfCbazar</h1>
   <p><em>Effective Date: v2.2</em></p>
 
   <p>This Cookie Policy explains how CfCbazar ("we", "us", or "our") uses cookies and similar technologies on our websites, applications, and services ("Services"). By using our Services, you agree to the use of cookies as described in this policy.</p>
@@ -150,14 +115,12 @@ showAdvertPopup();
     <p>If you have any questions about our Cookie Policy, please contact us at:</p>
     <address>
       Email: <a href="mailto:cfcbazar@gmail.com">cfcbazar@gmail.com</a><br />
-      Address: cfcbazar.ct.ws, cfcbazar.42web.io &amp; cc.free.bg
+      Address: cfcbazar.ct.ws, cfcbazar.cloud-ip.cc &amp; cc.free.bg
     </address>
   </section>
-
-  <footer>
-    &copy; CfCbazar. All rights reserved.<br />
-    <a href="/t.php">View our Privacy Policy & Terms</a> |
-    <a href="/">Return to CfCbazar Home</a>
-  </footer>
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/c.php',
+    'Source Code'
+);

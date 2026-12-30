@@ -1,14 +1,34 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Browser Poker – 1 vs 3 CPU</title>
+<?php
+// games/poker/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+cfc_page_init([
+    'url' => '/games/poker/index.php',
+    'parent_url' => '/games/poker',
+    'title' => 'Browser Poker – 1 vs 3 CPU',
+    'template' => 'Generic',
+    'meta_title' => 'Browser Poker – 1 vs 3 CPU',
+    'meta_desc' => 'Browser Poker – 1 vs 3 CPU',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
+?>
+
 <style>
-  body { font-family: Arial, sans-serif; background: #0b3d0b; color: #fff; margin: 0; padding: 20px; }
-  h1 { text-align: center; }
-  #table { max-width: 900px; margin: 0 auto; background: #145214; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px #000; }
-  .players, .community { display: flex; justify-content: space-around; margin: 15px 0; }
-  .player, .community-cards { background: #0f3a0f; padding: 10px; border-radius: 8px; min-width: 150px; text-align: center; }
+  main.cfc-embed { font-family: Arial, sans-serif; background: #0b3d0b; color: #fff; margin: 0; padding: 12px; box-sizing: border-box; }
+  h1 { text-align: center; font-size: 1.4rem; }
+  #table { max-width: 100%; margin: 0 auto; background: #145214; padding: 12px; border-radius: 10px; box-shadow: 0 0 10px #000; }
+  .players, .community { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
+  .player, .community-cards { background: #0f3a0f; padding: 8px; border-radius: 8px; min-width: 120px; flex: 1 1 140px; text-align: center; }
+  @media (max-width: 600px) { .player, .community-cards { min-width: 100%; } button { width: 100%; margin: 4px 0; } }
   .cards { margin-top: 5px; }
   .card { display: inline-block; padding: 4px 6px; margin: 2px; border-radius: 4px; background: #fff; color: #000; font-weight: bold; }
   .you { border: 2px solid #ffd700; }
@@ -19,8 +39,7 @@
   button#next { background: #eee; color: #000; }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>
-</head>
-<body>
+<main class="content cfc-embed">
 <h1>Texas Hold’em – You vs 3 CPU</h1>
 <div id="table">
   <div class="players">
@@ -216,6 +235,9 @@
 })();
 </script>
 <center>Free Browser Poker by CfCbazar</center>
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/poker/index.php',
+    'Source Code'
+);

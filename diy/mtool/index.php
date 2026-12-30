@@ -1,66 +1,32 @@
 <?php
 // /diy/mtool/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/mtool/index.php";
-$parent_url = "/diy/mtool";
-$title      = "Message Storage Tool";
-$template   = "Generic";
-$meta_title = "Message Storage Tool";
-$meta_desc  = "Store a 32-character message, get a 6-digit reference, retrieve it for up to 1 hour.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-// --- Storage ----------------------------------------------------------------
+cfc_page_init([
+    'url' => "/diy/mtool/index.php",
+    'parent_url' => "/diy/mtool",
+    'title' => "Message Storage Tool",
+    'template' => "Generic",
+    'meta_title' => "Message Storage Tool",
+    'meta_desc' => "Store a 32-character message, get a 6-digit reference, retrieve it for up to 1 hour.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $storageFile = __DIR__ . '/messages.json';
-
 if (!file_exists($storageFile)) {
     file_put_contents($storageFile, "{}", LOCK_EX);
 }
-
 $dataRaw = file_get_contents($storageFile);
 $data = json_decode($dataRaw, true);
 if (!is_array($data)) {
     $data = [];
 }
-
-// Cleanup expired messages
 $changed = false;
 foreach ($data as $ref => $entry) {
     if (time() > $entry['expires']) {
@@ -75,48 +41,34 @@ if ($changed) {
         LOCK_EX
     );
 }
-
 $storeResult = null;
 $getResult   = null;
-
-/* ============================
    STORE MESSAGE
    ============================ */
 if (isset($_POST['store_message'])) {
-
     $msg = trim($_POST['message'] ?? '');
-
     if ($msg === '' || mb_strlen($msg, 'UTF-8') > 32) {
         $storeResult = ['error' => 'Message must be 1–32 characters.'];
     } else {
-
-        // Generate unique 6-digit reference
         do {
             $ref = str_pad((string)rand(0, 999999), 6, '0', STR_PAD_LEFT);
         } while (isset($data[$ref]));
-
         $data[$ref] = [
             'message' => $msg,
             'expires' => time() + 3600,
         ];
-
         file_put_contents(
             $storageFile,
             json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
             LOCK_EX
         );
-
         $storeResult = ['ref' => $ref];
     }
 }
-
-/* ============================
    RETRIEVE MESSAGE
    ============================ */
 if (isset($_POST['get_message'])) {
-
     $ref = preg_replace('/\D/', '', $_POST['ref'] ?? '');
-
     if (strlen($ref) !== 6) {
         $getResult = ['error' => 'Invalid reference number.'];
     } elseif (!isset($data[$ref])) {
@@ -135,16 +87,6 @@ if (isset($_POST['get_message'])) {
         }
     }
 }
-
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
 
 render_header($title);
 ?>
@@ -296,10 +238,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/mtool",
     "Mtool Source Code"
 );
-include_footer();
-close_database();
 ?>

@@ -1,44 +1,24 @@
 <?php
-// /diy/glh/index.php
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
-
-$reusablePath = dirname(__DIR__, 2) . '/includes/reusable.php';
-if (is_file($reusablePath)) {
-    require_once $reusablePath;
-} else {
+// diy/glh/v3.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
     die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-require_once dirname(__DIR__, 2) . '/includes/settings_global.php';
-
-$url        = 'diy/glh/index.php';
-$parent_url = 'diy';
-$title      = 'GLH v3 — Browser Card Duel';
-$template   = 'Generic';
-$meta_title = 'GLH Tactical Card Game | CfCbazar DIY';
-$meta_desc  = 'Play GLH in the browser with a 32-card deck, max 8 cards per table side, draw 1 and play up to 2 cards per turn, powered by /diy/admin_b8/api.php.';
-
-$full_url   = build_full_url($url);
-setReturnUrl($url);
-
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-custom_edge_protection($conn);
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+cfc_page_init([
+    'url' => 'diy/glh/index.php',
+    'parent_url' => 'diy',
+    'title' => 'GLH v3 — Browser Card Duel',
+    'template' => 'Generic',
+    'meta_title' => 'GLH Tactical Card Game | CfCbazar DIY',
+    'meta_desc' => 'Play GLH in the browser with a 32-card deck, max 8 cards per table side, draw 1 and play up to 2 cards per turn, powered by /diy/admin_b8/api.php.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 render_header($title, $meta_desc);
 ?>
@@ -366,9 +346,7 @@ render_header($title, $meta_desc);
 })();
 </script>
 <?php
-cfc_footer(
+cfc_page_end(
     'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/glh/index.php',
     'Source Code'
 );
-include_footer();
-close_database();

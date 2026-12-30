@@ -1,60 +1,29 @@
 <?php
 // /contact.php — CfCbazar Contact Page
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/includes/reusable.php';
 if (!is_file($reusablePath)) {
     http_response_code(500);
     exit('Error: /includes/reusable.php library missing.');
 }
 require_once $reusablePath;
-
-// ------------------------
-// Settings
-// ------------------------
 require_once __DIR__ . '/includes/settings_global.php';
 
-$NEED_SESSION = false;
-$NEED_LOGIN   = false;
+cfc_page_init([
+    'url'        => '/contact.php',
+    'parent_url' => '/',
+    'title'      => 'Contact CfCbazar',
+    'template'   => 'Generic',
+    'meta_title' => 'Contact CfCbazar | Support & Feedback',
+    'meta_desc'  => 'If you have questions, feedback, or need support — send us a message.',
+    'need_session' => false,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/contact.php";
-$parent_url = "/";
-$title      = "Contact CfCbazar";
-$template   = "Generic";
-$meta_title = "Contact CfCbazar | Support & Feedback";
-$meta_desc  = "If you have questions, feedback, or need support — send us a message.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
 render_header($title);
 ?>
 
@@ -180,10 +149,8 @@ document.getElementById("contactForm").addEventListener("submit", function(e) {
 </script>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/contact.php",
     "Contact Page Source Code"
 );
-include_footer();
-close_database();
 ?>

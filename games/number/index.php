@@ -1,70 +1,55 @@
 <?php
-session_start();
-
+// games/number/index.php
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-    if (function_exists('trackVisit')) trackVisit("games-number");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// ----- Load visit tracking only (no tokens, no login) -----
-$uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$path = ($uri === '/' ? '/index.php' : $uri);
-
-if (isset($conn)) {
-    $upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-    if ($upd) {
-        $upd->bind_param('s', $path);
-        $upd->execute();
-
-        if ($upd->affected_rows === 0) {
-            $slug  = ltrim($path, '/');
-            $slug  = $slug === '' ? 'index' : $slug;
-            $title = 'Equation Challenge';
-
-            $ins = $conn->prepare("
-                INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-                VALUES (?, ?, ?, 1, NOW(), NOW())
-            ");
-            if ($ins) {
-                $ins->bind_param('sss', $title, $slug, $path);
-                $ins->execute();
-                $ins->close();
-            }
-        }
-        $upd->close();
-    }
-    $conn->close();
-}
+cfc_page_init([
+    'url' => '/games/number/index.php',
+    'parent_url' => '/games/number',
+    'title' => 'Equation Challenge Game',
+    'template' => 'Generic',
+    'meta_title' => 'Equation Challenge Game',
+    'meta_desc' => 'Solve math equations under time pressure. Test your brain and speed in the Equation Challenge!',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8" />
-    <title>Equation Challenge Game</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Solve math equations under time pressure. Test your brain and speed in the Equation Challenge!" />
 
-    <style>
-        body {
+<style>
+        main.cfc-embed {
             margin: 0;
-            padding: 0;
+            padding: 12px;
             font-family: 'Segoe UI', sans-serif;
             background: linear-gradient(135deg, #f0f4f8, #d3e8fa);
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: center;
-            height: 100vh;
+            min-height: calc(100vh - 80px);
+            box-sizing: border-box;
         }
         .card {
             background: white;
             border-radius: 15px;
-            padding: 30px;
-            width: 90%;
+            padding: 20px;
+            width: 100%;
             max-width: 400px;
             box-shadow: 0 10px 25px rgba(0,0,0,0.1);
             text-align: center;
-            transition: transform 0.2s ease;
+            margin-top: 10px;
+        }
+        @media (max-width: 500px) {
+          .card { padding: 16px; }
+          h1 { font-size: 1.4em; }
+          #question { font-size: 1.3em; }
+          input[type="number"] { width: 100px; font-size: 1.1em; }
+          button { width: 100%; margin: 4px 0; padding: 12px; }
         }
         .card:hover { transform: scale(1.02); }
         h1 { font-size: 1.8em; margin-bottom: 15px; color: #333; }
@@ -95,9 +80,8 @@ if (isset($conn)) {
         #reset-game { background-color: #28a745; }
         #reset-game:hover { background-color: #218838; }
     </style>
-</head>
-<body>
-    <div class="card">
+<main class="content cfc-embed">
+<div class="card">
         <h1>🧩 Equation Challenge</h1>
 
         <div id="question"></div>
@@ -173,6 +157,9 @@ if (isset($conn)) {
 
         window.onload = generateValidQuestion;
     </script>
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/number/index.php',
+    'Source Code'
+);

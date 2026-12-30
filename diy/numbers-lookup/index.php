@@ -1,66 +1,25 @@
 <?php
 // /diy/numbers/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_local.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/numbers/index.php";
-$parent_url = "/diy/numbers";
-$title      = "Numbers Directory";
-$template   = "Generic";
-$meta_title = "Numbers Directory";
-$meta_desc  = "Search and explore phone numbers and their associations.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-// --- Logged-in user & admin check -------------------------------------------
+cfc_page_init([
+    'url' => "/diy/numbers/index.php",
+    'parent_url' => "/diy/numbers",
+    'title' => "Numbers Directory",
+    'template' => "Generic",
+    'meta_title' => "Numbers Directory",
+    'meta_desc' => "Search and explore phone numbers and their associations.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $userEmail = $_SESSION['email'] ?? null;
 $isAdmin   = false;
-
 if ($userEmail && isset($conn) && $conn instanceof mysqli) {
     $stmt = $conn->prepare("SELECT status FROM users WHERE email = ?");
     if ($stmt) {
@@ -75,25 +34,17 @@ if ($userEmail && isset($conn) && $conn instanceof mysqli) {
         $stmt->close();
     }
 }
-
-// --- JSON data --------------------------------------------------------------
 $jsonFile = __DIR__ . '/numbers.json';
-
 if (!file_exists($jsonFile)) {
     file_put_contents($jsonFile, json_encode([]));
 }
-
 $data = json_decode(file_get_contents($jsonFile), true);
 if (!is_array($data)) {
     $data = [];
 }
-
-// --- CSRF -------------------------------------------------------------------
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(16));
 }
-
-// --- Add new number (Admin only) --------------------------------------------
 if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['number'], $_POST['associated'], $_POST['csrf_token'])) {
     if (hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         $data[] = [
@@ -106,8 +57,6 @@ if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['number'],
     }
     die("Invalid CSRF token.");
 }
-
-// --- Search -----------------------------------------------------------------
 $search = trim($_GET['search'] ?? '');
 $results = array_filter($data, function ($entry) use ($search) {
     return $search === ''
@@ -171,10 +120,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/numbers",
     "Numbers Directory Source Code"
 );
-include_footer();
-close_database();
 ?>

@@ -2,38 +2,30 @@
 // /diy/sky-fix/sky-fix.php
 declare(strict_types=1);
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
 if (!is_file($reusablePath)) {
     http_response_code(500);
     exit('Error: /includes/reusable.php library missing.');
 }
 require_once $reusablePath;
-
-// ------------------------
-// Settings
-// ------------------------
 require_once __DIR__ . '/../../includes/settings_global.php';
 
-$NEED_SESSION = true;
-$NEED_LOGIN   = false;
-$NEED_CART    = false;
-$NEED_ADMIN   = false;
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
+cfc_page_init([
+    'url' => '/diy/sky-fix/sky-fix.php',
+    'parent_url' => '/diy/sky-fix/',
+    'title' => 'Sky Fix — Admin',
+    'template' => 'Generic',
+    'meta_title' => 'Sky Fix Admin — CfCbazar',
+    'meta_desc' => 'Create, edit, or delete Sky Fix articles.',
+    'need_session' => true,
+    'need_login' => false,
+    'need_cart' => false,
+    'need_admin' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 // --- CSRF token (session is guaranteed by bootstrap) ---
 if (empty($_SESSION['skyfix_csrf']) || !is_string($_SESSION['skyfix_csrf'])) {
@@ -186,45 +178,36 @@ if (!is_file($reusablePath)) {
 require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
 
-$NEED_SESSION = false;
-$NEED_LOGIN   = false;
-$NEED_CART    = false;
-$NEED_ADMIN   = false;
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-$url        = $articleUrl;
-$parent_url = '/diy/sky-fix/';
-$title      = $articleTitle;
-$template   = 'Generic';
-$meta_title = $articleTitle . ' — CfCbazar Sky Fix';
 $plainDescription = trim(preg_replace('/\s+/', ' ', $articleContent) ?? $articleContent);
-$meta_desc  = function_exists('mb_substr') ? mb_substr($plainDescription, 0, 160) : substr($plainDescription, 0, 160);
+$meta_desc = function_exists('mb_substr') ? mb_substr($plainDescription, 0, 160) : substr($plainDescription, 0, 160);
 
-if (function_exists('trackVisit')) {
-    trackVisit(
-        slug:      $url,
-        parentUrl: $parent_url,
-        title:     $title,
-        template:  $template,
-        metaTitle: $meta_title,
-        metaDesc:  $meta_desc
-    );
-}
+cfc_page_init([
+    'url' => $articleUrl,
+    'parent_url' => '/diy/sky-fix/',
+    'title' => $articleTitle,
+    'template' => 'Generic',
+    'meta_title' => $articleTitle . ' — CfCbazar Sky Fix',
+    'meta_desc' => $meta_desc,
+    'need_session' => false,
+    'need_login' => false,
+    'need_cart' => false,
+    'need_admin' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+
 render_header($title);
 echo '<main class="content"><div class="container">';
 echo '<h1>' . htmlspecialchars($articleTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</h1>';
 echo '<div class="card">' . nl2br(htmlspecialchars($articleContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</div>';
 echo '<p style="margin-top:20px"><a href="/diy/sky-fix/index.php">&larr; Back to Sky Fix Center</a></p>';
 echo '</div></main>';
-if (function_exists('cfc_footer')) {
-    cfc_footer('https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-fix', $articleTitle . ' Source Code');
-}
-include_footer();
-close_database();
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-fix',
+    $articleTitle . ' Source Code'
+);
 PHP;
 
     $directory = dirname($path);
@@ -413,25 +396,6 @@ if (sf_valid_slug($editSlug, $reserved)) {
 
 $articles = sf_scan_articles($articleDir, $reserved);
 
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/sky-fix/sky-fix.php";
-$parent_url = "/diy/sky-fix/";
-$title      = "Sky Fix — Admin";
-$template   = "Generic";
-$meta_title = "Sky Fix Admin — CfCbazar";
-$meta_desc  = "Create, edit, or delete Sky Fix articles.";
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-setReturnUrl($url);
-
 render_header($title);
 ?>
 <style>
@@ -524,9 +488,7 @@ render_header($title);
 </div></main>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/sky-fix",
     "Sky Fix Admin Source Code"
 );
-include_footer();
-close_database();

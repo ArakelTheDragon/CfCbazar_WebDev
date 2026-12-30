@@ -1,20 +1,32 @@
 <?php
-session_start();
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-include('config.php'); // DB connection
-
+// /forgot_password.php
+$reusablePath = __DIR__ . '/includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/includes/settings_global.php';
+cfc_page_init([
+    'url' => "/forgot_password.php",
+    'parent_url' => "/login.php",
+    'title' => "Forgot Password",
+    'template' => "Generic",
+    'meta_title' => "Forgot Password | CfCbazar",
+    'meta_desc' => "Reset your CfCbazar account password.",
+    'need_session' => true,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+$NEED_SESSION = true;  // Needed for session handling
+$NEED_LOGIN   = false;
 $errors  = [];
 $message = '';
 $email   = trim($_POST['email'] ?? '');
-
 $isAjax = (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest');
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    // ---- Action 1: send reset code -----------------------------------------
     if (isset($_POST['request_code'])) {
         if ($email === '') {
             $errors[] = "Email is required";
@@ -26,11 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param("s", $email);
                 $stmt->execute();
                 $stmt->store_result();
-
                 if ($stmt->num_rows === 1) {
                     $reset_code = random_int(100000, 999999);
                     $expires_at = date('Y-m-d H:i:s', strtotime('+1 hour'));
-
                     $upd = $conn->prepare("UPDATE users SET verify_code = ?, verify_expires = ? WHERE email = ?");
                     if ($upd) {
                         $upd->bind_param("iss", $reset_code, $expires_at, $email);
@@ -45,8 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ]);
                                 exit;
                             }
-                            // Non-AJAX fallback (server-side send)
-                            $api_url = "https://cfcbazar.42web.io/mail.php";
+                            $api_url = "https://cfcbazar.cloud-ip.cc/system/mail.php";
                             $data = [
                                 "email"   => $email,
                                 "subject" => "CfCbazar – Password Reset",
@@ -78,19 +87,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
             }
         }
-
         if ($isAjax) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode($errors ? ['error' => $errors] : ['success' => true]);
             exit;
         }
     }
-
-    // ---- Action 2: verify code + reset password -----------------------------
     if (isset($_POST['reset_password'])) {
         $code     = trim($_POST['code'] ?? '');
         $password = $_POST['password'] ?? '';
-
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = "Valid email is required.";
         }
@@ -100,17 +105,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($password) < 8) {
             $errors[] = "Password must be at least 8 characters.";
         }
-
         if (empty($errors)) {
             $stmt = $conn->prepare("SELECT verify_code, verify_expires FROM users WHERE email = ? LIMIT 1");
             if ($stmt) {
                 $stmt->bind_param("s", $email);
                 $stmt->execute();
                 $stmt->bind_result($stored_code, $expires_at);
-
                 if ($stmt->fetch()) {
                     $stmt->close();
-
                     if (empty($expires_at) || strtotime($expires_at) < time()) {
                         $errors[] = "Reset code has expired. Please request a new one.";
                     } elseif ((string)$stored_code !== $code) {
@@ -135,7 +137,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
-
         if ($isAjax) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode($errors ? ['error' => $errors] : ['success' => true, 'message' => $message]);
@@ -143,60 +144,130 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+render_header($title);
 ?>
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Forgot Password - CfCbazar</title>
-    <link rel="stylesheet" type="text/css" href="style.css">
-</head>
-<body>
-<div class="header">
-    <h2>Forgot Password</h2>
-</div>
 
-<div id="fp-errors" class="error" style="display:none;"></div>
-<div id="fp-success" class="success" style="display:none;"></div>
+<style>
+.fp-card {
+    max-width: 450px;
+    margin: 40px auto;
+    padding: 20px;
+}
+.fp-card h1 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #333;
+}
+.error {
+    color: #a30000;
+    background: #ffd6d6;
+    padding: 10px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+}
+.success {
+    color: #0a7a0a;
+    background: #d4f8d4;
+    padding: 10px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+}
+.input-group {
+    margin-bottom: 15px;
+}
+.input-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+    color: #555;
+}
+.input-group input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-sizing: border-box;
+}
+.btn {
+    width: 100%;
+    padding: 12px;
+    background: #007bff;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+.btn:hover {
+    background: #0056b3;
+}
+.btn:disabled {
+    background: #ccc;
+    cursor: not-allowed;
+}
+hr {
+    border: 0;
+    border-top: 1px solid #eee;
+    margin: 25px 0;
+}
+</style>
 
-<?php if (!empty($errors)) : ?>
-    <div class="error">
-        <?php foreach ($errors as $error) : ?>
-            <p><?php echo htmlspecialchars($error); ?></p>
-        <?php endforeach; ?>
-    </div>
-<?php endif; ?>
+<main class="content">
+    <div class="container">
+        <div class="card fp-card">
+            <h1>Forgot Password</h1>
 
-<?php if ($message) : ?>
-    <div class="success"><p><?php echo $message; ?></p></div>
-<?php endif; ?>
+            <div id="fp-errors" class="error" style="display:none;"></div>
+            <div id="fp-success" class="success" style="display:none;"></div>
 
-<!-- Step 1: request code -->
-<form id="requestForm" method="post" action="forgot_password.php" autocomplete="off">
-    <div class="input-group">
-        <label>Email</label>
-        <input type="email" name="email" id="fp-email"
-               value="<?php echo htmlspecialchars($email); ?>" required autofocus>
-    </div>
-    <div class="input-group">
-        <button type="submit" class="btn" name="request_code" id="requestBtn">Send Reset Code</button>
-    </div>
-</form>
+            <?php if (!empty($errors)) : ?>
+                <div class="error">
+                    <?php foreach ($errors as $error) : ?>
+                        <p><?php echo htmlspecialchars($error); ?></p>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
 
-<!-- Step 2: enter code + new password -->
-<form id="resetForm" method="post" action="forgot_password.php" autocomplete="off">
-    <div class="input-group">
-        <label>Reset Code</label>
-        <input type="text" name="code" id="fp-code" placeholder="Enter 6-digit code" required>
+            <?php if ($message) : ?>
+                <div class="success"><p><?php echo $message; ?></p></div>
+            <?php endif; ?>
+
+            <!-- Step 1: request code -->
+            <form id="requestForm" method="post" action="forgot_password.php" autocomplete="off">
+                <div class="input-group">
+                    <label>Email</label>
+                    <input type="email" name="email" id="fp-email"
+                           value="<?php echo htmlspecialchars($email); ?>" required autofocus>
+                </div>
+                <div class="input-group">
+                    <button type="submit" class="btn" name="request_code" id="requestBtn">Send Reset Code</button>
+                </div>
+            </form>
+
+            <hr>
+
+            <!-- Step 2: enter code + new password -->
+            <form id="resetForm" method="post" action="forgot_password.php" autocomplete="off">
+                <div class="input-group">
+                    <label>Reset Code</label>
+                    <input type="text" name="code" id="fp-code" placeholder="Enter 6-digit code" required>
+                </div>
+                <div class="input-group">
+                    <label>New Password</label>
+                    <input type="password" name="password" id="fp-password" placeholder="Enter new password" required>
+                </div>
+                <div class="input-group">
+                    <button type="submit" class="btn" name="reset_password" id="resetBtn">Reset Password</button>
+                </div>
+                <p style="text-align:center; margin-top:15px;">
+                    <a href="login.php" style="color: #007bff; text-decoration: none;">&larr; Back to Login</a>
+                </p>
+            </form>
+
+        </div>
     </div>
-    <div class="input-group">
-        <label>New Password</label>
-        <input type="password" name="password" id="fp-password" placeholder="Enter new password" required>
-    </div>
-    <div class="input-group">
-        <button type="submit" class="btn" name="reset_password" id="resetBtn">Reset Password</button>
-    </div>
-    <p><a href="login.php">Back to Login</a></p>
-</form>
+</main>
 
 <script>
 function showErrors(box, list) {
@@ -251,7 +322,7 @@ document.getElementById("requestForm").addEventListener("submit", function(e) {
             footer_note: "If you did not request this, you can safely ignore this email."
         });
 
-        return fetch("/mail.php", {
+        return fetch("/system/mail.php", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: mailBody
@@ -323,5 +394,9 @@ document.getElementById("resetForm").addEventListener("submit", function(e) {
 });
 </script>
 
-</body>
-</html>
+<?php
+cfc_page_end(
+    "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/forgot_password.php",
+    "Forgot Password Source Code"
+);
+?>

@@ -34,18 +34,18 @@
     {
         "id": "glass-and-stream-sound-out-of-sync-lyp-sync",
         "title": "Glass & Stream Sound Out of Sync Lyp Sync",
-        "content": "Press home on you Sky remote - go down to settings - press settings - press picture and sound - press picture - change the default audio output HDMI eARC to PCM Stereo.\r\n\r\nPress home on your Sky remote - go down to settings - press settings - go down to system and management - go down to resets & updates - press the top option reset device, not factory reset.",
+        "content": "Press home on you Sky remote - go down to settings - picture and sound - sound - change the default audio output HDMI eARC to PCM Stereo.\r\n\r\nPress home on your Sky remote - go down to settings - go down to system management - go down to resets & updates - press the top option reset device, not factory reset.",
         "link": "/diy/sky-fix/glass-and-stream-sound-out-of-sync-lyp-sync.php",
         "created": "2026-10-29T09:12:06+00:00",
-        "updated": "2026-10-29T09:12:06+00:00"
+        "updated": "2026-12-11T06:02:07+00:00"
     },
     {
         "id": "how-to-download-a-proof-of-early-termination-charges-bill-breakdown",
         "title": "How to Download a Proof of Early Termination Charges Bill Breakdown",
-        "content": "1. Go to sky.com/bill\r\n2. Select view bill or view old bill for the required product(broadband, television or mobile)\r\n3. Scroll down to download PDF, it has your name, address, account number and ETC\r\n4. This does not normally work the MySky app or a mobile phone browser, you must use a PC",
+        "content": "1. Go to sky.com/bill on a computer\r\n2. Select view bill or view old bill for the required product(broadband, television or mobile)\r\n3. Scroll down to download PDF, it has your name, address, account number and ETC\r\n4. This does not normally work the MySky app or a mobile phone browser, you must use a PC",
         "link": "/diy/sky-fix/how-to-download-a-proof-of-early-termination-charges-bill-breakdown.php",
         "created": "2026-10-26T09:42:59+00:00",
-        "updated": "2026-10-26T09:42:59+00:00"
+        "updated": "2026-12-11T06:10:46+00:00"
     },
     {
         "id": "how-to-fix-a-freezing-sky-puck-or-glass-tv",
@@ -152,6 +152,30 @@
         "updated": "2026-11-17T21:08:26+00:00"
     },
     {
+        "id": "sky-glass-and-sky-stream-connection-to-the-internet-cross",
+        "title": "Sky Glass and Sky Stream Connection to the Internet Cross",
+        "content": "Unplug your router and boosters.\r\nEnable your mobile hotspot.\r\nConnect the Glass TV or Sky Stream Puck with your mobile hotspot.\r\nSetup the Glass TV or Puck.\r\nPlug your router and boosters back in.\r\nReconnect the Glass TV or Puck to the normal WiFi.",
+        "link": "/diy/sky-fix/sky-glass-and-sky-stream-connection-to-the-internet-cross.php",
+        "created": "2026-12-01T14:11:46+00:00",
+        "updated": "2026-12-01T14:11:46+00:00"
+    },
+    {
+        "id": "sky-glass-pink-screen-pixelated",
+        "title": "Sky Glass Pink Screen-pixelated",
+        "content": "On some channels instead of the normal white colour you may get a pink warm like colour.\r\n\r\nTo fix this:\r\n- unplug the TV, router and boosters for 1 min and plug them back in\r\n- go to settings - picture & sound - reset picture and sound - reset the picture settings only\r\n- go to settings - resets & updates - restart device\r\n- unplug the TV, hold the lower power button on the side, plug the TV back in and keep holding the button for 30 sec which will do a software update but you have to setup the TV again\r\n- go to settings - system management - resets & updates - factory reset\r\n- Call Sky 0330 1656 733 and explain the steps you have done!",
+        "link": "/diy/sky-fix/sky-glass-pink-screen-pixelated.php",
+        "created": "2026-12-11T08:27:02+00:00",
+        "updated": "2026-12-11T08:27:02+00:00"
+    },
+    {
+        "id": "sky-glass-tv-app-startup-failed",
+        "title": "Sky Glass TV App Startup Failed",
+        "content": "If you see a message on the screen saying \"App Startup Failed\":\r\n- this is a new issue on the Sky Glass Gen 1 TVs\r\n- there is no official fix at the moment\r\n- the TV may start working in 24h\r\n- try to unplug the TV for 1h and plug it back in\r\n- try to unplug the TV, hold the power lower button on the side of the TV, plug it in, keep holding for 30 sec\r\n- try unplugging your router and boosters and then switch the TV off and back on\r\n\r\nWe will update the article once there is a fix from Sky!",
+        "link": "/diy/sky-fix/sky-glass-tv-app-startup-failed.php",
+        "created": "2026-12-11T08:09:04+00:00",
+        "updated": "2026-12-11T08:09:04+00:00"
+    },
+    {
         "id": "sky-id",
         "title": "Sky ID",
         "content": "The Sky ID can be linked to the mobile, TV and broadband account by visiting the link.\r\n\r\nsky.com/help/articles/sky-id-link-new-choose\r\n\r\nOnce you select the correct product, it will ask you for your post code and in some cases for your Sky account number or bank account number. You can find the Sky account number on the emails you have been sent.",
@@ -192,12 +216,20 @@
         "updated": "2026-10-31T08:22:36+00:00"
     },
     {
+        "id": "sky-stream-and-glass-non-location-charge",
+        "title": "Sky Stream & Glass Non Location Charge",
+        "content": "If you receive a message you are using the puck or Glass TV on another address or you get billed 26 pounds for that.\r\n\r\n- Sky does not allow their devices to be used on another property, as a lot of people just give the box or TV to the neighbour and family, so the neighbour does not have to pay 100 pounds per month for watching TV. This leads to thousands of lost customers for Sky which is millions of pounds.\r\n\r\nIf you are using your Glass TV or Puck on your own property, check the following:\r\n- make sure you have connected all pucks and TVs to the same WiFi name/SSID.\r\n- if you have to use an extender, you will need 2 pictures for every puck or Glass TV. One picture of the settings - network - status - network name and one picture of the settings - system management - system info - serial number. You will also need a picture of the label on the extender, your main broadband router and then to call Sky and request an exemption.\r\n\r\nhttps://www.sky.com/help/articles/use-of-streaming-tv-subscription-outside-your-address",
+        "link": "/diy/sky-fix/sky-stream-and-glass-non-location-charge.php",
+        "created": "2026-12-11T08:49:47+00:00",
+        "updated": "2026-12-11T08:49:47+00:00"
+    },
+    {
         "id": "sky-stream-ordering",
         "title": "Sky Stream Ordering",
         "content": "Officially the Sky Stream subscription can not be sold to the password holder, but sometimes Sky may be able to skip this requirement. The requirement can not be skipped for a Sky Glass TV!",
         "link": "/diy/sky-fix/sky-stream-ordering.php",
         "created": "2026-11-27T11:17:11+00:00",
-        "updated": "2026-11-27T11:17:11+00:00"
+        "updated": "2026-12-11T06:06:19+00:00"
     },
     {
         "id": "sky-talk-tariff-guide",

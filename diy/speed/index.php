@@ -1,61 +1,23 @@
 <?php
 // /diy/speed/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/speed/index.php";
-$parent_url = "/diy/speed";
-$title      = "Free Internet Speed Test by CfCbazar - Fast & Accurate";
-$template   = "Generic";
-$meta_title = "Free Internet Speed Test by CfCbazar - Fast & Accurate";
-$meta_desc  = "Test your internet speed accurately with CfCbazar Speed Test. Measure download speed using multiple parallel streams for realistic results.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+cfc_page_init([
+    'url' => "/diy/speed/index.php",
+    'parent_url' => "/diy/speed",
+    'title' => "Free Internet Speed Test by CfCbazar - Fast & Accurate",
+    'template' => "Generic",
+    'meta_title' => "Free Internet Speed Test by CfCbazar - Fast & Accurate",
+    'meta_desc' => "Test your internet speed accurately with CfCbazar Speed Test. Measure download speed using multiple parallel streams for realistic results.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 render_header($title);
 ?>
@@ -561,10 +523,8 @@ function displayFinalResults() {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/speed",
     "Speed Test Source Code"
 );
-include_footer();
-close_database();
 ?>

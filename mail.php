@@ -1,6 +1,24 @@
 <?php
+// /mail.php
 declare(strict_types=1);
 
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
+// ------------------------
+// Load reusable functions
+// ------------------------
+$reusablePath = __DIR__ . '/includes/reusable.php';
+if (file_exists($reusablePath)) {
+    require_once $reusablePath;
+} else {
+    die("Error: /includes/reusable.php library missing.");
+}
+
+// ------------------------
+// Dependencies
+// ------------------------
 require_once __DIR__ . "/PHPMailer/src/Exception.php";
 require_once __DIR__ . "/PHPMailer/src/PHPMailer.php";
 require_once __DIR__ . "/PHPMailer/src/SMTP.php";
@@ -9,6 +27,57 @@ require_once __DIR__ . "/config.php";
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+// ------------------------
+// Settings
+// ------------------------
+require_once __DIR__ . '/includes/settings_global.php';
+$NEED_SESSION       = false;
+// $NEED_LOGIN         = false;
+// $NEED_CART          = false;
+// $NEED_ADMIN         = false;   // 1
+// $NEED_MODERATOR     = false;   // 2
+// $NEED_CONTRIBUTOR   = false;   // 3
+// $NEED_VIP           = false;   // 4
+// $NEED_STANDARD_USER = false;   // 5
+$IS_FRONTEND        = false;   // data/process page (JSON endpoint)
+$IS_BACKEND         = true;
+
+// ------------------------
+
+// --- Page metadata -----------------------------------------------------------
+$url        = "/mail.php";
+$parent_url = NULL;
+$title      = "Mail System Page";
+$template   = "Generic";
+$meta_title = "Sends mails";
+$meta_desc  = "Brevo SMTP server configured in the config.php";
+
+// Absolute URL for canonical / share links
+$full_url   = build_full_url($url);
+
+setReturnUrl($url);
+
+// ------------------------
+// System
+// ------------------------
+enforce_https();
+checkSystemFlags();
+if (bootstrap() !== 0) {
+    exit(1);
+}
+
+trackVisit(
+    slug:      $url,
+    parentUrl: $parent_url,
+    title:     $title,
+    template:  $template,
+    metaTitle: $meta_title,
+    metaDesc:  $meta_desc
+);
+
+// ------------------------
+// JSON output
+// ------------------------
 header('Content-Type: application/json; charset=utf-8');
 
 function respond(array $payload): void {
@@ -55,12 +124,13 @@ if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $message)) {
 }
 
 // ---- Optional overrides -----------------------------------------------------
-$heading    = field('heading',     'CfCbazar');
+$heading    = field('heading',     SITE_NAME);
 $intro      = field('intro');
 $footerNote = field('footer_note', 'If you did not request this message, you can safely ignore this email.');
-$fromName   = field('from_name',   'CfCbazar');
+$fromName   = field('from_name',   SITE_NAME);
 
 // ---- Render -----------------------------------------------------------------
+$safeSiteName   = htmlspecialchars(SITE_NAME,   ENT_QUOTES, 'UTF-8');
 $safeMessage    = htmlspecialchars($message,    ENT_QUOTES, 'UTF-8');
 $safeHeading    = htmlspecialchars($heading,    ENT_QUOTES, 'UTF-8');
 $safeIntro      = htmlspecialchars($intro,      ENT_QUOTES, 'UTF-8');
@@ -79,7 +149,7 @@ $htmlBody = "
     </div>
     <p style='color:#555;font-size:14px;'>{$safeFooterNote}</p>
     <hr style='border:none;border-top:1px solid #ddd;margin:24px 0;'>
-    <p style='font-size:12px;color:#888;'>© CfCbazar</p>
+    <p style='font-size:12px;color:#888;'>© {$safeSiteName}</p>
 </div>";
 
 $plainBody = $message . "\n\n" . $footerNote;
@@ -98,7 +168,7 @@ try {
 
     $mail->setFrom('cfcbazar@gmail.com', $fromName);
     $mail->addAddress($email);
-    $mail->addReplyTo('cfcbazar@gmail.com', 'CfCbazar Support');
+    $mail->addReplyTo('cfcbazar@gmail.com', SITE_NAME . ' Support');
 
     $mail->isHTML(true);
     $mail->Subject = $subject;

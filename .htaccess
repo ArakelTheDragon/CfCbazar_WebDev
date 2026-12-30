@@ -2,7 +2,7 @@
 Options -Indexes
 
 # Block sensitive folders
-RedirectMatch 403 (?i)^/(includes|private|vendor|system|PHPMailer|logs|docker|memory|admin\.php)(/|$)
+RedirectMatch 403 (?i)^/(includes|private|vendor|PHPMailer|logs|docker|memory|admin\.php)(/|$)
 
 # Extra safety
 <FilesMatch "(?i)\.(env|ini|log|sql|bak|swp|json)$">

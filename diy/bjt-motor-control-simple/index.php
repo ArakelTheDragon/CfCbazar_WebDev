@@ -1,61 +1,23 @@
 <?php
 // /diy/bjt-motor-control-simple/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/bjt-motor-control-simple/index.php";
-$parent_url = "/diy/bjt-motor-control-simple";
-$title      = "A circuit and description for a simple BJT motor control for a DC motor.";
-$template   = "Generic";
-$meta_title = "Free Circuits";
-$meta_desc  = "DIY: Simple 12V DC Motor Control with Darlington BJT, Learn how to safely drive a 12V DC motor using a high-gain Darlington NPN transistor with pull-up resistor logic.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+cfc_page_init([
+    'url' => "/diy/bjt-motor-control-simple/index.php",
+    'parent_url' => "/diy/bjt-motor-control-simple",
+    'title' => "A circuit and description for a simple BJT motor control for a DC motor.",
+    'template' => "Generic",
+    'meta_title' => "Free Circuits",
+    'meta_desc' => "DIY: Simple 12V DC Motor Control with Darlington BJT, Learn how to safely drive a 12V DC motor using a high-gain Darlington NPN transistor with pull-up resistor logic.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 render_header($title);
 ?>
@@ -126,10 +88,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/bjt-motor-control-simple",
     "Tool Source Code"
 );
-include_footer();
-close_database();
 ?>

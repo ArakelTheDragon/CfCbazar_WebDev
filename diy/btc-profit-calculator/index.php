@@ -1,69 +1,28 @@
 <?php
 // /diy/btc-profit-calculator/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/btc-profit-calculator/index.php";
-$parent_url = "/diy";
-$title      = "Open Source BTC Profit Calculator";
-$template   = "Generic";
-$meta_title = "Open Source BTC Profit Calculator";
-$meta_desc  = "Calculate the profit of mining per TH/s, fees and end result.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-// --- Form input --------------------------------------------------------------
+cfc_page_init([
+    'url' => "/diy/btc-profit-calculator/index.php",
+    'parent_url' => "/diy",
+    'title' => "Open Source BTC Profit Calculator",
+    'template' => "Generic",
+    'meta_title' => "Open Source BTC Profit Calculator",
+    'meta_desc' => "Calculate the profit of mining per TH/s, fees and end result.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $usd_spent  = $_POST['usd_spent']  ?? '';
 $th         = $_POST['th']         ?? '';
 $days       = $_POST['days']       ?? '';
 $fee_usd    = $_POST['fee_usd']    ?? '0.028';
 $btc_price  = $_POST['btc_price']  ?? '63000';
-
 $btc_earned      = '';
 $btc_earned_usd  = '';
 $fee_usd_total   = '';
@@ -72,29 +31,16 @@ $btc_left        = '';
 $btc_left_usd    = '';
 $profit_usd      = '';
 $profit_btc      = '';
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (is_numeric($usd_spent) && is_numeric($th) && is_numeric($days) &&
         is_numeric($fee_usd) && is_numeric($btc_price)) {
-
-        // Mined BTC for full period
         $btc_earned     = $th * $days * 0.00000048;
         $btc_earned_usd = $btc_earned * $btc_price;
-
-        // Service fee for full period (USD)
         $fee_usd_total = $th * $days * $fee_usd;
-
-        // Convert fee to BTC
         $fee_btc = $fee_usd_total / $btc_price;
-
-        // Leftover BTC after fee
         $btc_left     = $btc_earned - $fee_btc;
         $btc_left_usd = $btc_left * $btc_price;
-
-        // Final profit (USD)
         $profit_usd = $btc_left_usd - $usd_spent;
-
-        // Final profit (BTC)
         $profit_btc = $profit_usd / $btc_price;
     }
 }
@@ -173,10 +119,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/btc-profit-calculator",
     "BTC Mining Profit Calc Source Code"
 );
-include_footer();
-close_database();
 ?>

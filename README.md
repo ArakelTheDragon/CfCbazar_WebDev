@@ -1,7 +1,7 @@
 # CfCbazar
 
 PHP site: DIY tools, electronics guides, Sky fix articles, and browser games.
-Point the host document root at this repo. Pages load the shared shell from `/assets/css/styles.css` and `/assets/js/scripts.js` (already in the repo). Keep those two paths at the site root.
+Point the host document root at this repo. How a page opens, the flags, the blocks, and GitHub sync are in ARCHITECTURE.md. Pages load the shared shell from `/assets/css/styles.css` and `/assets/js/scripts.js` (already in the repo). Keep those two paths at the site root.
 
 Live copies: https://cfcbazar.cloud-ip.cc · https://cfcbazar.42web.io · https://cfcbazar.atwebpages.com · https://cc.free.bg
 

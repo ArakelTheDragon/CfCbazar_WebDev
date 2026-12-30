@@ -1,21 +1,29 @@
 <?php
+// games/shooter/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+cfc_page_init([
+    'url' => '/games/shooter/index.php',
+    'parent_url' => '/games/shooter',
+    'title' => 'Mob Defender Custom Edition',
+    'template' => 'Generic',
+    'meta_title' => 'Mob Defender Custom Edition',
+    'meta_desc' => 'Mob Defender Custom Edition',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-
-<title>Mob Defender Custom Edition</title>
-
-
 <link rel="stylesheet" href="/assets/css/mobdefender.css">
-<link rel="stylesheet" href="/assets/css/styles.css">
 
-</head>
-<body>
-
+<main class="content cfc-embed">
 <div id="setup">
 
     <div class="container">
@@ -105,6 +113,9 @@
 </div>
 
 <script src="/assets/js/shooter.js"></script>
-
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/shooter/index.php',
+    'Source Code'
+);

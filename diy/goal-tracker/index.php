@@ -1,59 +1,27 @@
 <?php
 // /diy/goal-tracker/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/goal-tracker/index.php";
-$parent_url = "/diy";
-$title      = "Daily Goal Tracker & Weekly Log";
-$template   = "Generic";
-$meta_title = "Daily Goal Tracker & Weekly Log";
-$meta_desc  = "Track daily objectives, micro-metrics, reflection and weekly progress. Export to CSV, PNG or PDF.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-// --- Data directory ----------------------------------------------------------
+cfc_page_init([
+    'url' => "/diy/goal-tracker/index.php",
+    'parent_url' => "/diy",
+    'title' => "Daily Goal Tracker & Weekly Log",
+    'template' => "Generic",
+    'meta_title' => "Daily Goal Tracker & Weekly Log",
+    'meta_desc' => "Track daily objectives, micro-metrics, reflection and weekly progress. Export to CSV, PNG or PDF.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $dataDir = __DIR__ . '/data';
 if (!file_exists($dataDir)) {
     mkdir($dataDir, 0755, true);
 }
-
-// --- Helper ------------------------------------------------------------------
 function getFilePath(string $email, string $dir): ?string {
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return null;
@@ -61,21 +29,16 @@ function getFilePath(string $email, string $dir): ?string {
     $hash = md5(strtolower(trim($email)));
     return $dir . '/' . $hash . '.json';
 }
-
-// --- AJAX handling -----------------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
-
     $input  = json_decode(file_get_contents('php://input'), true);
     $action = $input['action'] ?? '';
     $email  = $input['email']  ?? '';
-
     $filePath = getFilePath($email, $dataDir);
     if (!$filePath) {
         echo json_encode(['status' => 'error', 'message' => 'Invalid email address provided.']);
         exit;
     }
-
     if ($action === 'load') {
         if (file_exists($filePath)) {
             $userData = json_decode(file_get_contents($filePath), true) ?? [];
@@ -85,29 +48,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     }
-
     if ($action === 'save') {
         $entry = $input['entry'] ?? null;
         if (!$entry || empty($entry['date'])) {
             echo json_encode(['status' => 'error', 'message' => 'Invalid entry data.']);
             exit;
         }
-
         $userData = file_exists($filePath) ? json_decode(file_get_contents($filePath), true) : [];
         if (!is_array($userData)) {
             $userData = [];
         }
-
         $userData[$entry['date']] = $entry;
-
-        // Auto-purge records older than 7 days
         $sevenDaysAgo = strtotime('-7 days');
         foreach ($userData as $dateKey => $data) {
             if (strtotime($dateKey) < $sevenDaysAgo) {
                 unset($userData[$dateKey]);
             }
         }
-
         if (file_put_contents($filePath, json_encode($userData, JSON_PRETTY_PRINT))) {
             echo json_encode(['status' => 'success', 'data' => $userData]);
         } else {
@@ -115,7 +72,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     }
-
     if ($action === 'clear') {
         if (file_exists($filePath)) {
             unlink($filePath);
@@ -123,20 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['status' => 'success']);
         exit;
     }
-
     echo json_encode(['status' => 'error', 'message' => 'Unknown action.']);
     exit;
 }
-
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
 
 render_header($title);
 ?>
@@ -440,10 +385,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/goal-tracker",
     "Daily Goal Tracker Source Code"
 );
-include_footer();
-close_database();
 ?>

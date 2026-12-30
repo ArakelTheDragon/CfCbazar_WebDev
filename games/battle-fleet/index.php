@@ -1,24 +1,31 @@
 <?php
 declare(strict_types=1);
-//session_start();
-require_once __DIR__ . '/../../includes/reusable.php';
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-$url = '/games/battle.php';
-// Track visit BEFORE any output
-trackVisit($url);
-renderCaptchaIfNeeded();
+cfc_page_init([
+    'url' => '/games/battle-fleet/index.php',
+    'parent_url' => '/games',
+    'title' => 'Tactical Fleet Duel',
+    'template' => 'Generic',
+    'meta_title' => 'Tactical Fleet Duel | CfCbazar',
+    'meta_desc' => 'Tap the enemy grid to fire. Ships have attack, defense, and HP.',
+    'need_session' => true,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// Set return url cookie for after log in
-$url = '/battle.php';
-setReturnUrl($url);
-
-enforce_https();
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// ✅ Get user status and redirect if not logged in
 $userStatus = getUserStatus($conn);
 
 $email = strtolower($_SESSION['email'] ?? '');
@@ -42,8 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-include_header();
-include_menu();
+render_header($title, $meta_desc);
 ?>
 
 <main class="game-container">
@@ -71,8 +77,6 @@ include_menu();
   <div id="turn-indicator"><strong><?= $startGame ? 'Your Turn' : 'Waiting to Start' ?></strong></div>
   <div id="status"></div>
 </main>
-
-<?php include_footer(); ?>
 
 <script>
 const shouldReveal = <?= $shouldReveal ? 'true' : 'false' ?>;
@@ -300,3 +304,9 @@ document.addEventListener("DOMContentLoaded", () => {
   color: black !important;
 }
 </style>
+
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/battle-fleet/index.php',
+    'Source Code'
+);

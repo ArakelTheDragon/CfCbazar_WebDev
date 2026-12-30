@@ -1,50 +1,38 @@
 <?php
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
-
-require __DIR__ . '/../../config.php';
-
-// Visit tracking
-$uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$path = ($uri === '/' ? '/index.php' : $uri);
-
-$upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-if ($upd) {
-    $upd->bind_param('s', $path);
-    $upd->execute();
-
-    if ($upd->affected_rows === 0) {
-        $slug  = ltrim($path, '/');
-        $slug  = $slug === '' ? 'index' : $slug;
-        $title = 'Slot Machine';
-
-        $ins = $conn->prepare("
-            INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-            VALUES (?, ?, ?, 1, NOW(), NOW())
-        ");
-        if ($ins) {
-            $ins->bind_param('sss', $title, $slug, $path);
-            $ins->execute();
-            $ins->close();
-        }
-    }
-    $upd->close();
+// games/slot/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>🎰 Slot Machine | CfCbazar</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-    <style>
-        body {
+cfc_page_init([
+    'url' => '/games/slot/index.php',
+    'parent_url' => '/games/slot',
+    'title' => '🎰 Slot Machine | CfCbazar',
+    'template' => 'Generic',
+    'meta_title' => '🎰 Slot Machine | CfCbazar',
+    'meta_desc' => '🎰 Slot Machine | CfCbazar',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
+?>
+
+<style>
+        main.cfc-embed {
             font-family: Arial, sans-serif;
             text-align: center;
             background: #111;
             color: white;
-            padding: 20px;
+            padding: 12px;
+            box-sizing: border-box;
+        }
+        @media (max-width: 500px) {
+          .slot-grid { grid-template-columns: repeat(5, 50px); grid-template-rows: repeat(3, 50px); gap: 6px; }
         }
         h1 { margin-bottom: 20px; }
 
@@ -95,10 +83,8 @@ if ($upd) {
             margin-top: 15px;
         }
     </style>
-</head>
-<body>
-
-    <h1>🎰 Slot Machine</h1>
+<main class="content cfc-embed">
+<h1>🎰 Slot Machine</h1>
 
     <div class="slot-wrapper">
         <canvas id="winCanvas" width="450" height="250"></canvas>
@@ -181,7 +167,9 @@ if ($upd) {
                 : `😞 No matches this time. Try again!`;
         }
     </script>
-
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/slot/index.php',
+    'Source Code'
+);

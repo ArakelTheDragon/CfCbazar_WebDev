@@ -1,82 +1,41 @@
 <?php
 // /diy/pdf-editor/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_local.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/pdf-editor/index.php";
-$parent_url = "/diy/pdf-editor";
-$title      = "Online PDF Editor — CfCbazar DIY";
-$template   = "Generic";
-$meta_title = "Online PDF Editor — CfCbazar DIY";
-$meta_desc  = "Add text or shapes to your PDF files online. Max 20MB.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-// --- Handle upload BEFORE any HTML output -----------------------------------
+        require_once __DIR__ . '/fpdf.php';
+cfc_page_init([
+    'url' => "/diy/pdf-editor/index.php",
+    'parent_url' => "/diy/pdf-editor",
+    'title' => "Online PDF Editor — CfCbazar DIY",
+    'template' => "Generic",
+    'meta_title' => "Online PDF Editor — CfCbazar DIY",
+    'meta_desc' => "Add text or shapes to your PDF files online. Max 20MB.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['pdf'])) {
-
     $file = $_FILES['pdf'];
-
     if ($file['size'] > 20 * 1024 * 1024) {
         die("File too large. Max 20MB.");
     }
-
     if ($file['error'] === 0) {
-
         $pages = json_decode($_POST['pages'], true);
-
-        require_once __DIR__ . '/fpdf.php';
         $pdf = new FPDF();
-
         foreach ($pages as $page) {
             $img         = $page['image'];
             $annotations = $page['annotations'];
-
-            // Decode base64 PNG
             $imgData = base64_decode(str_replace('data:image/png;base64,', '', $img));
             $tmpImg  = tempnam(sys_get_temp_dir(), "pg") . ".png";
             file_put_contents($tmpImg, $imgData);
-
             list($w, $h) = getimagesize($tmpImg);
-
             $pdf->AddPage("P", [$w, $h]);
             $pdf->Image($tmpImg, 0, 0, $w, $h);
-
             foreach ($annotations as $a) {
                 if ($a['type'] === 'text') {
                     $pdf->SetFont('Helvetica', '', 16);
@@ -89,32 +48,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['pdf'])) {
                     $pdf->Rect($a['x'], $a['y'], $a['w'], $a['h']);
                 }
             }
-
             unlink($tmpImg);
         }
-
         $target = "edited.pdf";
         $pdf->Output($target, "F");
-
         header("Content-Disposition: attachment; filename=\"$target\"");
         header("Content-Type: application/pdf");
         header("Content-Length: " . filesize($target));
-
         readfile($target);
         unlink($target);
         exit;
     }
 }
-
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
 
 render_header($title);
 ?>
@@ -392,10 +337,8 @@ document.getElementById("pdfForm").addEventListener("submit", function(e) {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/pdf-editor",
     "PDF Editor Source Code"
 );
-include_footer();
-close_database();
 ?>

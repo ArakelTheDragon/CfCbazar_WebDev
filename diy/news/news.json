@@ -1,14 +1,19 @@
 {
     "articles": [
         {
+            "id": 9,
+            "title": "New DIY tool XC8 Simple IDE released",
+            "content": "Author: CfCbazar Group<br><br>\r\n\r\nA minimal Tkinter front-end for compiling PIC C projects with XC8 v4.00. Pick a target MCU, edit main.c, press Compile, and the resulting Intel HEX is written into the same folder as the source file. Runs on Windows, Linux, and macOS.<br><br>\r\n\r\nNot compiled for Windows you have to compile by youself with:<br>\r\npyinstaller --onefile --windowed --name=\"XC8_Simple_IDE\" xc8_ide.py<br><br>\r\n\r\n\r\nProject:<br>\r\n<a href=\"https:\/\/cfcbazar.cloud-ip.cc\/diy\/xc8_ide\/index.php\">https:\/\/cfcbazar.cloud-ip.cc\/diy\/xc8_ide\/index.php<\/a><br><br>\r\n\r\nPurpose:<br>\r\nfor weak computers and those who want to avoid using MPLABX, but want the hex files in the same folder, XC8 and MPLABX must be installed"
+        },
+        {
             "id": 8,
-            "title": "WorkToken depreciated",
-            "content": "Our WorkToken system has been depreciated, we will not offer the browser mining and WorkToken ecosystem on this server anymore."
+            "title": "WorkToken deprecated",
+            "content": "Our WorkToken system has been deprecated, we will not offer the browser mining and WorkToken ecosystem on this server anymore."
         },
         {
             "id": 7,
-            "title": "articles.22web.org is depreciated",
-            "content": "Our website articles.22web.org is depreciated and we will not be updating or supporting it anymore."
+            "title": "articles.22web.org is deprecated",
+            "content": "Our website articles.22web.org is deprecated and we will not be updating or supporting it anymore."
         },
         {
             "id": 6,

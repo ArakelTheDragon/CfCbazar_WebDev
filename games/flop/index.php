@@ -1,63 +1,34 @@
 <?php
-// flappy.php — Public Flappy Bird Game with Visit Tracking
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// Load reusable + trackVisit
+// games/flop/index.php
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-    if (function_exists('trackVisit')) trackVisit("games-flop");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// Page visit tracking (safe even without tokens/login)
-if (isset($conn)) {
-    $uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    $path = ($uri === '/' ? '/index.php' : $uri);
-
-    $upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-    if ($upd) {
-        $upd->bind_param('s', $path);
-        $upd->execute();
-
-        if ($upd->affected_rows === 0) {
-            $slug  = ltrim($path, '/');
-            $slug  = $slug === '' ? 'index' : $slug;
-            $title = 'Flappy Bird Game';
-
-            $ins = $conn->prepare("
-                INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-                VALUES (?, ?, ?, 1, NOW(), NOW())
-            ");
-            if ($ins) {
-                $ins->bind_param('sss', $title, $slug, $path);
-                $ins->execute();
-                $ins->close();
-            }
-        }
-        $upd->close();
-    }
-
-    $conn->close();
-}
-
-// No login, no tokens, no balance
+cfc_page_init([
+    'url' => '/games/flop/index.php',
+    'parent_url' => '/games/flop',
+    'title' => 'Flappy Bird — Free Game',
+    'template' => 'Generic',
+    'meta_title' => 'Flappy Bird — Free Game',
+    'meta_desc' => 'Play Flappy Bird on CfCbazar. No login or tokens required. Just tap to flap and dodge the pipes!',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Flappy Bird — Free Game</title>
-  <meta name="description" content="Play Flappy Bird on CfCbazar. No login or tokens required. Just tap to flap and dodge the pipes!">
-  <meta name="keywords" content="flappy bird, free game, browser game, no login, arcade, CfCbazar">
-  <style>
-    html, body {
-      margin: 0; padding: 0; height: 100%;
+
+<style>
+    main.cfc-embed {
+      margin: 0; padding: 10px; min-height: calc(100vh - 80px);
       background: #222;
       display: flex; flex-direction: column;
       align-items: center; font-family: sans-serif; color: white;
+      box-sizing: border-box;
     }
     #game-wrapper {
       position: relative;
@@ -73,10 +44,8 @@ if (isset($conn)) {
       touch-action: none;
     }
   </style>
-</head>
-<body>
-
-  <div id="game-wrapper">
+<main class="content cfc-embed">
+<div id="game-wrapper">
       <canvas id="game" width="360" height="640"></canvas>
   </div>
 
@@ -209,6 +178,9 @@ if (isset($conn)) {
 
   loop();
   </script>
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/flop/index.php',
+    'Source Code'
+);

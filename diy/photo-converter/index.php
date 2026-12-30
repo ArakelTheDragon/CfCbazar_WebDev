@@ -1,94 +1,42 @@
 <?php
 // /diy/photo-converter/index.php
-
-// Force errors to log on POST binary responses (prevents HTML warnings/errors from corrupting image bytes)
+ob_start();
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+cfc_page_init([
+    'url' => "/diy/photo-converter/index.php",
+    'parent_url' => "/diy/photo-converter",
+    'title' => "Photo Image Converter — CfCbazar DIY",
+    'template' => "Generic",
+    'meta_title' => "Photo Image Converter — CfCbazar DIY",
+    'meta_desc' => "Convert between JPG, PNG, WEBP images instantly (max 20MB).",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $isPost = (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST');
 $GLOBAL_DISPLAY_ERRORS = !$isPost;
-ini_set('display_errors', $isPost ? '0' : '1');
-ini_set('display_startup_errors', $isPost ? '0' : '1');
-ini_set('log_errors', '1');
-error_reporting(E_ALL);
-
 if ($isPost) {
-    ob_start();
 }
-
-// ------------------------
-// Load reusable functions
-// ------------------------
-$reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
-}
-
-// ------------------------
-// Settings
-// ------------------------
-require_once __DIR__ . '/../../includes/settings_global.php';
-// $NEED_SESSION       = false;
-// $NEED_LOGIN         = false;
-// $NEED_CART          = false;
-// $NEED_ADMIN         = false;   // 1
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
-
 if ($isPost) {
     $GLOBAL_DISPLAY_ERRORS = false;
-    ini_set('display_errors', '0');
-    ini_set('display_startup_errors', '0');
 }
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/photo-converter/index.php";
-$parent_url = "/diy/photo-converter";
-$title      = "Photo Image Converter — CfCbazar DIY";
-$template   = "Generic";
-$meta_title = "Photo Image Converter — CfCbazar DIY";
-$meta_desc  = "Convert JPG, PNG, WEBP, TIFF, and SVG images instantly (max 20MB).";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-custom_edge_protection($conn);
-
-// ------------------------
-// Server capability detection
-// ------------------------
 $HAS_IMAGICK = extension_loaded('imagick');
 $HAS_GD      = extension_loaded('gd');
-
 $outputFormats = ['jpg', 'png', 'webp'];
 if ($HAS_IMAGICK) {
     $outputFormats[] = 'tiff';
 }
-
-// ------------------------
-// Helpers
-// ------------------------
 function clean_ob(): void {
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
 }
-
 function is_valid_image_file(string $path, string $format): bool {
     if (!is_file($path) || filesize($path) < 32) {
         return false;
@@ -97,7 +45,6 @@ function is_valid_image_file(string $path, string $format): bool {
     if (!$fh) return false;
     $head = fread($fh, 16);
     fclose($fh);
-
     return match (strtolower($format)) {
         'jpg', 'jpeg' => str_starts_with($head, "\xFF\xD8\xFF"),
         'png'         => str_starts_with($head, "\x89PNG\r\n\x1A\n"),
@@ -106,36 +53,26 @@ function is_valid_image_file(string $path, string $format): bool {
         default       => true,
     };
 }
-
-// --- Image converter (Imagick primary, GD fallback) -------------------------
 function convertImage(string $sourcePath, string $targetPath, string $format): void {
     $format = strtolower($format);
     $ext    = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
     $isJpg  = in_array($format, ['jpg', 'jpeg'], true);
-
     if (in_array($ext, ['svg', 'tif', 'tiff'], true) && !extension_loaded('imagick')) {
         clean_ob();
         header('HTTP/1.1 400 Bad Request');
         header('Content-Type: text/plain; charset=utf-8');
         die("Error: SVG/TIFF input requires Imagick on the server.");
     }
-
-    // 1. Primary: Imagick
     if (extension_loaded('imagick')) {
         try {
             $imagick = new Imagick();
-
             if ($ext === 'svg' || @mime_content_type($sourcePath) === 'image/svg+xml') {
                 $imagick->setResolution(1200, 1200);
             }
-
             $imagick->readImage($sourcePath);
-
-            // If multi-frame (e.g. APNG), select first frame before flattening
             if ($imagick->getNumberImages() > 1) {
                 $imagick->setIteratorIndex(0);
             }
-
             if ($isJpg) {
                 $imagick->setImageBackgroundColor(new ImagickPixel('white'));
                 if (defined('Imagick::ALPHACHANNEL_REMOVE')) {
@@ -146,16 +83,13 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
                 $imagick->destroy();
                 $imagick = $flattened;
             }
-
             $imagick->setImageFormat($isJpg ? 'jpeg' : $format);
-
             if ($isJpg) {
                 $imagick->setImageCompression(Imagick::COMPRESSION_JPEG);
                 $imagick->setImageCompressionQuality(92);
             } elseif ($format === 'webp') {
                 $imagick->setImageCompressionQuality(92);
             }
-
             $imagick->writeImage($targetPath);
             $imagick->clear();
             $imagick->destroy();
@@ -164,15 +98,12 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
             error_log("Photo converter Imagick error (falling back to GD): " . $e->getMessage());
         }
     }
-
-    // 2. Fallback: GD
     if (!extension_loaded('gd')) {
         clean_ob();
         header('HTTP/1.1 500 Internal Server Error');
         header('Content-Type: text/plain; charset=utf-8');
         die("Neither Imagick nor GD extension is available on this server.");
     }
-
     $info = @getimagesize($sourcePath);
     if (!$info) {
         clean_ob();
@@ -180,9 +111,7 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
         header('Content-Type: text/plain; charset=utf-8');
         die("Unsupported source format or unreadable image file.");
     }
-
     $mime = $info['mime'];
-
     switch ($mime) {
         case 'image/jpeg':
             if (!function_exists('imagecreatefromjpeg')) {
@@ -217,29 +146,24 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
             header('Content-Type: text/plain; charset=utf-8');
             die("Unsupported source format for GD engine.");
     }
-
     if (!$image) {
         clean_ob();
         header('HTTP/1.1 400 Bad Request');
         header('Content-Type: text/plain; charset=utf-8');
         die("Failed to decode source image.");
     }
-
     if ($isJpg) {
         $w = imagesx($image);
         $h = imagesy($image);
         $flat = imagecreatetruecolor($w, $h);
         $white = imagecolorallocate($flat, 255, 255, 255);
         imagefill($flat, 0, 0, $white);
-
         imagealphablending($image, true);
         imagealphablending($flat, true);
         imagecopy($flat, $image, 0, 0, 0, 0, $w, $h);
-
         imagedestroy($image);
         $image = $flat;
     }
-
     $ok = false;
     switch ($format) {
         case 'jpg':
@@ -281,9 +205,7 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
             header('Content-Type: text/plain; charset=utf-8');
             die("Target format ($format) requires the server Imagick extension.");
     }
-
     imagedestroy($image);
-
     if (!$ok) {
         clean_ob();
         header('HTTP/1.1 500 Internal Server Error');
@@ -291,18 +213,13 @@ function convertImage(string $sourcePath, string $targetPath, string $format): v
         die("Image encoder failed to produce output.");
     }
 }
-
-// --- Handle upload BEFORE any HTML output ------------------------------------
 if ($isPost) {
-    ini_set('display_errors', '0');
     set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
         error_log("Photo converter POST error [{$severity}]: {$message} in {$file}:{$line}");
         return true;
     });
     clean_ob();
-
     $outputFormat = strtolower($_POST['format'] ?? 'jpg');
-
     $allowed = ['jpg', 'jpeg', 'png', 'webp'];
     if (extension_loaded('imagick')) {
         $allowed[] = 'tiff';
@@ -312,26 +229,21 @@ if ($isPost) {
         header('Content-Type: text/plain; charset=utf-8');
         die("Unsupported output format ($outputFormat) on this server.");
     }
-
     $file = $_FILES['photo'] ?? null;
-
     if (!$file || $file['error'] !== 0) {
         header('HTTP/1.1 400 Bad Request');
         header('Content-Type: text/plain; charset=utf-8');
         die("File upload error.");
     }
-
     if ($file['size'] > 20 * 1024 * 1024) {
         header('HTTP/1.1 400 Bad Request');
         header('Content-Type: text/plain; charset=utf-8');
         die("File too large. Max 20MB.");
     }
-
     $name = preg_replace('/[^A-Za-z0-9._-]/', '_', pathinfo($file['name'], PATHINFO_FILENAME));
     if ($name === '' || $name === null) {
         $name = 'image';
     }
-
     $tmpBase = tempnam(sys_get_temp_dir(), 'imgconv_');
     if ($tmpBase === false) {
         header('HTTP/1.1 500 Internal Server Error');
@@ -339,18 +251,14 @@ if ($isPost) {
         die("Server could not allocate a temp file.");
     }
     $target = $tmpBase . '.' . $outputFormat;
-
     convertImage($file['tmp_name'], $target, $outputFormat);
-
     clean_ob();
-
     if (!is_file($target) || filesize($target) === 0) {
         @unlink($tmpBase);
         header('HTTP/1.1 500 Internal Server Error');
         header('Content-Type: text/plain; charset=utf-8');
         die("Conversion failed — no output produced.");
     }
-
     if (!is_valid_image_file($target, $outputFormat)) {
         @unlink($target);
         @unlink($tmpBase);
@@ -358,47 +266,27 @@ if ($isPost) {
         header('Content-Type: text/plain; charset=utf-8');
         die("Conversion produced invalid $outputFormat data. Please try a different source image.");
     }
-
     $downloadName = $name . "_converted." . $outputFormat;
     $fileData = file_get_contents($target);
-
     @unlink($target);
     @unlink($tmpBase);
-
-    ini_set('display_errors', '0');
     clean_ob();
-
     if (in_array($outputFormat, ['jpg', 'jpeg'], true) && !str_starts_with((string)$fileData, "\xFF\xD8\xFF")) {
         header('HTTP/1.1 500 Internal Server Error');
         header('Content-Type: text/plain; charset=utf-8');
         echo "Generated JPEG data is invalid (missing SOI marker).";
         exit;
     }
-
     header("Content-Type: application/octet-stream");
     header("Content-Disposition: attachment; filename=\"$downloadName\"");
     header("Content-Length: " . strlen($fileData));
     header("X-Download-Filename: $downloadName");
     header("Cache-Control: no-store, no-cache, must-revalidate");
-
     echo $fileData;
     close_database();
     exit;
 }
 
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-// <head>, CSS/JS from /assets/, nav
 render_header($title, $meta_desc);
 ?>
 
@@ -407,7 +295,7 @@ render_header($title, $meta_desc);
 
         <h1 class="page-title">Photo Converter</h1>
         <p class="subtitle">
-            Convert JPG, PNG, WEBP, TIFF, and SVG images instantly (max 20MB).
+            Convert between JPG, PNG, WEBP images instantly (max 20MB).
             <?php if (!$HAS_IMAGICK): ?>
                 <br><small>TIFF output requires Imagick on the server and is currently unavailable.</small>
             <?php endif; ?>
@@ -649,10 +537,8 @@ document.getElementById("convertForm").addEventListener("submit", function(e) {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/photo-converter",
     "Photo Converter Source Code"
 );
-include_footer();
-close_database();
 ?>

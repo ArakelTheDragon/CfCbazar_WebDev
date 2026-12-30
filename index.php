@@ -1,320 +1,377 @@
 <?php
 // /index.php
-
-// -----------------------------------------------------------------------------
-// Diagnostic switch (kept for compatibility, but debug output is removed)
-// -----------------------------------------------------------------------------
 defined('HOME_DIAGNOSTICS') || define('HOME_DIAGNOSTICS', false);
-
-ini_set('display_errors', HOME_DIAGNOSTICS ? '1' : '0');
-ini_set('display_startup_errors', HOME_DIAGNOSTICS ? '1' : '0');
-error_reporting(E_ALL);
-
-// Buffer output so sessions and headers can still work.
 ob_start();
 
-// =============================================================
-// LOAD REUSABLE FUNCTIONS
-// =============================================================
-
 $reusablePath = __DIR__ . '/includes/reusable.php';
-
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// =============================================================
-// SETTINGS
-// =============================================================
-
+require_once $reusablePath;
 require_once __DIR__ . '/includes/settings_global.php';
 
-// =============================================================
-// PAGE METADATA (before bootstrap so return URL is available)
-// =============================================================
+cfc_page_init([
+    'url'        => '/index.php',
+    'parent_url' => null,
+    'title'      => 'CfCbazar — Free DIY Open Souce Tools, Circuits, Browser Games & paid eGuides',
+    'template'   => 'Generic',
+    'meta_title' => 'CfCbazar — Free DIY Open Souce Tools, Circuits, Browser Games & paid eGuides',
+    'meta_desc'  => 'Free DIY tools, electronics guides, browser games, and eGuides from CfCbazar. Open-source calculators, Sky fix notes, and circuit projects.',
+    'to_be_backuped' => true,
+    'main_site' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-$url        = "/index.php";
-$parent_url = NULL;
-$title      = "Main home page";
-$template   = "Generic";
 
-$meta_title = "CfCbazar — DIY-made deals, tools, games & media";
+// --- Unified B16 search across Sky Fix, DIY tools, Games, eBooks ---
+require_once __DIR__ . '/includes/tiny_model.php';
+$modelFile = __DIR__ . '/diy/admin_b16/associations_b16_v5.json';
 
-$meta_desc = "CfCbazar is DIY-built. DIY Smart Deals, DIY tools, DIY games, and DIY-curated streams — designed and built in-house.";
-
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// =============================================================
-// SYSTEM
-// =============================================================
-
-enforce_https();
-checkSystemFlags();
-
-if (bootstrap() !== 0) {
-    exit(1);
+function b16_text_to_bytes(string $text, int $max = 32): array {
+    $bytes = [];
+    $len = min(strlen($text), $max);
+    for ($i = 0; $i < $len; $i++) {
+        $b = ord($text[$i]);
+        if ($b >= 1 && $b <= 254) $bytes[] = $b;
+    }
+    return array_pad($bytes, 32, 0);
+}
+function b16_bytes_to_text(array $bytes): string {
+    $s = '';
+    foreach ($bytes as $b) {
+        $b = (int)$b;
+        if ($b < 1 || $b > 254) break;
+        $s .= chr($b);
+    }
+    return $s;
 }
 
-// =============================================================
-// VISIT TRACKING
-// =============================================================
+if (($_POST['action'] ?? '') === 'train_click') {
+    header('Content-Type: application/json');
+    $q = trim((string)($_POST['q'] ?? ''));
+    $title = trim((string)($_POST['title'] ?? ''));
+    if ($q && $title) {
+        $model = is_file($modelFile) ? TinyContextToBytesModel::fromJson(file_get_contents($modelFile)) : new TinyContextToBytesModel();
+        try {
+            $model->train(b16_text_to_bytes($q), b16_text_to_bytes($title));
+            file_put_contents($modelFile, json_encode($model->export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        } catch (Throwable $e) {}
+    }
+    echo json_encode(['success' => true]);
+    exit;
+}
+if (($_POST['action'] ?? '') === 'predict_search') {
+    header('Content-Type: application/json');
+    $q = trim((string)($_POST['q'] ?? ''));
+    $suggestedTitle = null;
+    if ($q && is_file($modelFile)) {
+        try {
+            $model = TinyContextToBytesModel::fromJson(file_get_contents($modelFile));
+            $pred = $model->predict(b16_text_to_bytes($q));
+            $suggestedTitle = b16_bytes_to_text($pred['output'] ?? []) ?: null;
+        } catch (Throwable $e) {}
+    }
+    echo json_encode(['title' => $suggestedTitle]);
+    exit;
+}
 
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+// Build searchable catalog
+$searchItems = [];
 
-// =============================================================
-// HEADER
-// =============================================================
+// Sky Fix articles
+$skyFile = __DIR__ . '/diy/sky-fix/articles.json';
+if (is_file($skyFile)) {
+    $arts = json_decode(file_get_contents($skyFile), true) ?: [];
+    foreach ($arts as $a) {
+        $searchItems[] = [
+            'title' => (string)($a['title'] ?? ''),
+            'url'   => (string)($a['link'] ?? '/diy/sky-fix/'),
+            'source'=> 'Sky Fix',
+            'text'  => (string)($a['title'] ?? '') . ' ' . substr((string)($a['content'] ?? ''), 0, 200),
+        ];
+    }
+}
 
-render_header($title);
+// eBooks
+$skuFile = __DIR__ . '/assets/files/sku_map.json';
+if (is_file($skuFile)) {
+    $map = json_decode(file_get_contents($skuFile), true) ?: [];
+    foreach ($map as $sku => $item) {
+        if ($sku === 'DEFAULT' || !is_array($item)) continue;
+        $searchItems[] = [
+            'title' => (string)($item['name'] ?? $sku),
+            'url'   => '/diy/ebook-guides/index.php',
+            'source'=> 'eBook',
+            'text'  => (string)($item['name'] ?? $sku),
+        ];
+    }
+}
+
+// Static DIY tools (key ones)
+$diyTools = [
+    ['Circuit Simulator', '/diy/simulator/index.php'],
+    ['CfCbazar AI', '/diy/ai/index.php'],
+    ['Nutritions Calculator', '/diy/nutritions/index.php'],
+    ['Goal Tracker', '/diy/goal-tracker/index.php'],
+    ['URL Shortener', '/diy/r/index.php'],
+    ['Power Calculator', '/diy/power/'],
+    ['Survival Tool', '/diy/survival/'],
+    ['Numbers Lookup', '/diy/numbers-lookup/'],
+    ['Photo Converter', '/diy/photo-converter/'],
+    ['Ping Monitor', '/diy/pinglatency/'],
+];
+foreach ($diyTools as [$t, $u]) {
+    $searchItems[] = ['title'=>$t, 'url'=>$u, 'source'=>'DIY Tool', 'text'=>$t];
+}
+
+// Games
+$games = [
+    ['Squares', '/games/squares/'],
+    ['Battle Fleet', '/games/battle-fleet/'],
+    ['Typing Speed', '/games/type/'],
+    ['Memory Match', '/games/memory-match/'],
+    ['Slot Machine', '/games/slot/index.php'],
+    ['Wheel of Fortune', '/games/wheel/index.php'],
+    ['Maze Escape', '/games/maze/'],
+    ['Word Guess', '/games/word/'],
+    ['Flop Game', '/games/flop/'],
+    ['Dino Run', '/games/dino/'],
+];
+foreach ($games as [$t, $u]) {
+    $searchItems[] = ['title'=>$t, 'url'=>$u, 'source'=>'Game', 'text'=>$t];
+}
+
+
+render_header($title, $meta_desc);
 
 // =============================================================
 // PAGE BODY
 // =============================================================
 
 echo '<main class="container home-container">';
-
-// =============================================================
-// WELCOME
-// =============================================================
 ?>
 
 <h1 class="page-title">CfCbazar</h1>
+<div class="unified-search" style="margin:20px 0 30px;text-align:center;">
+    <input type="text" id="unifiedSearch" placeholder="Search Sky Fix, Tools, Games, eBooks..."
+           style="width:100%;max-width:560px;padding:14px 16px;border-radius:8px;border:1px solid #ccc;font-size:1.1rem;">
+    <div id="unified-status" style="margin-top:8px;font-size:0.9em;color:#555;"></div>
+    <div id="unified-results" style="margin-top:16px;text-align:left;max-width:640px;margin-left:auto;margin-right:auto;"></div>
+</div>
+
 
 <section class="welcome-card">
     <h2>CfCbazar — DIY-made deals, tools, games & media.</h2>
     <p>
-        Everything here is <strong>DIY-built</strong> in-house:
-        DIY Smart Deals, DIY tools, DIY games, and DIY-curated streams.
+        <strong>Free</strong> DIY Open Source Tools, DIY Electronic Circuis, DIY MCU programming, DIY Browser Games, DIY TV and Music, <strong>Paid</strong> DIY Smart Deals and <strong>Paid</strong> eBooks.
     </p>
 </section>
 
 <?php
 // =============================================================
-// LATEST NEWS
+// LATEST NEWS (rendered by /includes/news.php via reusable.php)
 // =============================================================
-?>
 
-<section class="card" id="latest-news">
-    <h2>Latest News</h2>
-    <p>We are depreciating our WorkToken and may come back to this in the future.</p>
-    <p>Read the latest updates on the News page.</p>
-    <p><a href="/news.php">View News</a></p>
-</section>
+news_render_latest(2);
 
-<?php
 // =============================================================
-// EXPLORE CFCBAZAR
+// EXPLORE CFCBAZAR (GENERIC SECTION RENDERER)
 // =============================================================
-?>
 
-<section class="card" id="explore-cfcbazar">
-
-    <h2>Explore CfCbazar</h2>
-
-    <p>
-        DIY-built sections only — tools, games, streams, and our own eBooks.
-        Nothing on this page is a third-party catalog.
-    </p>
-
-    <!-- =====================================================
-         ROTATING FEATURED CARDS (eBay + static, shuffled)
-    ====================================================== -->
-
-    <?php
-    // 1) Live eBay listings (extract individual .ebay-card anchors)
-    $featuredCards = [];
-
-    if (function_exists('ebay_renderFeaturedCards')) {
-        try {
-            $rawHtml = ebay_renderFeaturedCards(
-                wasPrice: 4.99,
-                rotateMs: 8000,
-                limit:    70,
-                cacheTtl: 300
-            );
-
-            if (is_string($rawHtml) && $rawHtml !== ''
-                && preg_match_all(
-                    '~<a\b[^>]*class="[^"]*ebay-card[^"]*"[^>]*>.*?</a>~s',
-                    $rawHtml,
-                    $matches
-                )
-            ) {
-                $featuredCards = $matches[0];
-            }
-        } catch (Throwable $e) {
-            // Silently ignore API failures
-        }
-    }
-
-    // 2) Static / curated cards (tools, games, TV, projects)
-    $staticCardData = [
-        [
-            'title'    => 'DIY Tools',
-            'subtitle' => 'Free open source tools',
-            'url'      => '/diy/index.php',
-            'emoji'    => '🛠️',
-        ],
-        [
-            'title'    => 'DIY Games',
-            'subtitle' => 'Free web games',
-            'url'      => '/games/index.php',
-            'emoji'    => '🎮',
-        ],
-        [
-            'title'    => 'DIY Streams',
-            'subtitle' => 'Playlists on YouTube',
-            'url'      => 'https://www.youtube.com/@cfcbazar/playlists',
-            'emoji'    => '📺',
-        ],
-        [
-            'title'    => 'DIY Projects',
-            'subtitle' => 'Open-source work we write ourselves',
-            'url'      => 'https://github.com/ArakelTheDragon',
-            'emoji'    => '🧪',
-        ],
-    ];
-
-    if (function_exists('ebay_renderStaticCards')) {
-        $staticHtml = ebay_renderStaticCards($staticCardData);
-
-        if ($staticHtml !== ''
-            && preg_match_all(
-                '~<a\b[^>]*class="[^"]*ebay-card[^"]*"[^>]*>.*?</a>~s',
-                $staticHtml,
-                $sm
-            )
-        ) {
-            $featuredCards = array_merge($featuredCards, $sm[0]);
-        }
-    }
-
-    // 3) Shuffle for random start; clear baked-in .active; mark first card active
-    if (!empty($featuredCards)) {
-        shuffle($featuredCards);
-
-        foreach ($featuredCards as $i => $card) {
-            $card = preg_replace('/\s*\bactive\b/', '', $card);
-            $card = preg_replace('/class="\s+/', 'class="', $card);
-            $featuredCards[$i] = $card;
-        }
-
-        $featuredCards[0] = preg_replace(
-            '~class="([^"]*?)ebay-card([^"]*?)"~',
-            'class="$1ebay-card active$2"',
-            $featuredCards[0],
-            1
-        );
-
-        ?>
-    <section class="ebay-rotator-container" aria-label="Featured Listings and Tools">
-        <h2>DIY smart deals we put together. DIY-made.</h2>
-        <div class="ebay-rotator" id="ebayRotator" data-rotate-ms="8000">
-            <?php echo implode('', $featuredCards); ?>
-        </div>
-    </section>
-        <?php
-    }
-    ?>
-
-    <!-- =====================================================
-         PERMANENT CATEGORY CARDS
-    ====================================================== -->
-
-    <h2>Explore by Category</h2>
-
-    <div class="links-grid">
-
-        <a href="https://ebay.us/m/DM1tRs"
-           target="_blank" rel="noopener noreferrer" class="link-card">
-            🚚
-            <span>
-                Visit our eBay Store<br>
-                <small style="color:#b26a00;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Paid eBooks
-                </small>
-            </span>
-        </a>
-
-        <a href="https://www.amazon.com/stores/CfCbazar-Group/author/B0HJF163J2?ref=ap_rdr&shoppingPortalEnabled=true&ccs_id=d10f1d56-3d37-42e0-a7e1-6a95400bfe72"
-           target="_blank" rel="noopener noreferrer" class="link-card">
-            🚚
-            <span>
-                Visit our KDP Store<br>
-                <small style="color:#b26a00;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Paid eBooks
-                </small>
-            </span>
-        </a>
-
-        <a href="/diy/index.php" class="link-card">
-            🛠️
-            <span>
-                DIY Tools<br>
-                <small style="color:#1b8a3a;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Free open source tools
-                </small>
-            </span>
-        </a>
-
-        <a href="/games/index.php" class="link-card">
-            🎮
-            <span>
-                Games<br>
-                <small style="color:#1b8a3a;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Free web games
-                </small>
-            </span>
-        </a>
-
-        <a href="https://www.youtube.com/@cfcbazar/playlists"
-           target="_blank" rel="noopener noreferrer" class="link-card">
-            📺
-            <span>
-                Free TV and Music<br>
-                <small style="color:#1b8a3a;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Free on YouTube
-                </small>
-            </span>
-        </a>
-
-        <a href="/help/" class="link-card">
-            ❓
-            <span>
-                Help Center<br>
-                <small style="color:#1b8a3a;font-size:.78rem;font-weight:600;letter-spacing:.3px;">
-                    Free System Tool
-                </small>
-            </span>
-        </a>
-
-    </div>
-
-</section>
-
-<?php
+$exploreSection = [
+    'id'    => 'explore-cfcbazar',
+    'class' => 'card',
+    'title' => 'Explore CfCbazar',
+    'desc'  => 'Check our catalog.',
+    'type'  => 'cards_grid', // Changed to bypass the rotator completely
+    'data'  => [
+        'categories' => [
+            [
+                'title'    => 'Visit our eBay Store',
+                'subtitle' => 'Paid eBooks',
+                'url'      => 'https://ebay.us/m/DM1tRs',
+                'emoji'    => '🚚',
+                'subColor' => '#b26a00',
+                'external' => true,
+            ],
+            [
+                'title'    => 'Visit our KDP Store',
+                'subtitle' => 'Paid eBooks',
+                'url'      => 'https://www.amazon.com/stores/CfCbazar-Group/author/B0HJF163J2?ref=ap_rdr&shoppingPortalEnabled=true&ccs_id=d10f1d56-3d37-42e0-a7e1-6a95400bfe72',
+                'emoji'    => '🚚',
+                'subColor' => '#b26a00',
+                'external' => true,
+            ],
+            [
+                'title'    => 'Our eBooks List',
+                'subtitle' => 'DIY',
+                'url'      => '/diy/ebook-guides/index.php',
+                'emoji'    => '📚',
+                'external' => true,
+            ], 
+            [
+                'title'    => 'Free Temu Gift Code "ald197870"',
+                'subtitle' => 'Free Smart Deal',
+                'url'      => 'https://temu.to/k/ebd1i4ehycb',
+                'emoji'    => '🎁',
+                'external' => true,
+            ],            
+            [
+                'title'    => 'DIY Catalog',
+                'subtitle' => 'DIY',
+                'url'      => '/diy/',
+                'emoji'    => '🛠️',
+                'external' => false,
+            ],
+            [
+                'title'    => 'Games',
+                'subtitle' => 'Free web games',
+                'url'      => '/games/index.php',
+                'emoji'    => '🎮',
+                'external' => false,
+            ],
+            [
+                'title'    => 'Free TV and Music',
+                'subtitle' => 'Free DIY TV & Music',
+                'url'      => '/diy/cfc-free-tv/',
+                'emoji'    => '📺',
+                'external' => false,
+            ],
+            [
+                'title'    => 'Help Center',
+                'subtitle' => 'System Tool',
+                'url'      => '/help/',
+                'emoji'    => '❓',
+                'external' => false,
+            ],
+            [
+                'title'    => 'Our Smart Deals FB Group',
+                'subtitle' => 'Smart Deal',
+                'url'      => 'https://www.facebook.com/cfcbazarsmartdeals/',
+                'emoji'    => '🛍️',
+                'external' => true,
+            ],  
+            [
+                'title'    => 'VIP',
+                'subtitle' => 'System Tool',
+                'url'      => '/profile.php',
+                'emoji'    => '👑',
+                'external' => true,
+            ],
+        ], 
+    ],
+];
+render_section($exploreSection);
 
 echo '</main>';
+?>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+    const input = document.getElementById('unifiedSearch');
+    const status = document.getElementById('unified-status');
+    const results = document.getElementById('unified-results');
+    if (!input || !results) return;
 
-// =============================================================
-// FOOTER
-// =============================================================
+    const items = <?= json_encode($searchItems, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
-cfc_footer(
+    function render(list, suggestedTitle) {
+        results.innerHTML = '';
+        if (!list.length) {
+            status.textContent = 'No matches.';
+            return;
+        }
+        list.forEach((item, idx) => {
+            const div = document.createElement('div');
+            div.style.cssText = 'padding:10px 12px;border-bottom:1px solid #eee;';
+            if (suggestedTitle && (item.title.toLowerCase().includes(suggestedTitle.toLowerCase()) || suggestedTitle.toLowerCase().includes(item.title.toLowerCase()))) {
+                div.style.outline = '2px solid #4caf50';
+                div.style.background = '#f1f8e9';
+                const badge = document.createElement('span');
+                badge.textContent = 'B16 suggested ';
+                badge.style.cssText = 'background:#4caf50;color:#fff;font-size:0.75em;padding:2px 6px;border-radius:4px;margin-right:8px;font-weight:bold;';
+                div.appendChild(badge);
+            }
+            const a = document.createElement('a');
+            a.href = item.url;
+            a.textContent = item.title;
+            a.style.fontWeight = 'bold';
+            div.appendChild(a);
+            const src = document.createElement('span');
+            src.textContent = ' · ' + item.source;
+            src.style.color = '#777';
+            src.style.fontSize = '0.85em';
+            div.appendChild(src);
+            results.appendChild(div);
+
+            a.addEventListener('click', async (e) => {
+                const q = input.value.trim();
+                if (!q) return;
+                e.preventDefault();
+                try {
+                    const body = new FormData();
+                    body.append('action', 'train_click');
+                    body.append('q', q);
+                    body.append('title', item.title);
+                    await fetch('', {method:'POST', body});
+                } catch(err) {}
+                location.href = a.href;
+            });
+        });
+        const hasSug = suggestedTitle && list.some(i => i.title.toLowerCase().includes(suggestedTitle.toLowerCase()));
+        status.textContent = hasSug
+            ? 'B16 suggested first, then ' + (list.length-1) + ' by matching keywords.'
+            : list.length + ' by matching keywords.';
+    }
+
+    let timer = null;
+    input.addEventListener('input', () => {
+        const raw = input.value.trim();
+        const words = [...new Set(raw.toLowerCase().split(/\s+/).filter(Boolean))];
+        if (!words.length) {
+            results.innerHTML = '';
+            status.textContent = '';
+            return;
+        }
+        const scored = items.map(item => {
+            let score = 0;
+            const t = (item.title||'').toLowerCase();
+            const txt = (item.text||'').toLowerCase();
+            for (const w of words) {
+                if (t.includes(w)) score += 2;
+                else if (txt.includes(w)) score += 1;
+            }
+            return {...item, score};
+        }).filter(i => i.score > 0).sort((a,b) => b.score - a.score);
+
+        render(scored.slice(0, 12));
+
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            let data = {};
+            try {
+                const body = new FormData();
+                body.append('action', 'predict_search');
+                body.append('q', raw);
+                const res = await fetch('', {method:'POST', body});
+                data = await res.json();
+            } catch(e) {}
+            if (data.title) {
+                // move suggested to front if present
+                const idx = scored.findIndex(i => i.title.toLowerCase().includes(data.title.toLowerCase()) || data.title.toLowerCase().includes(i.title.toLowerCase()));
+                if (idx > 0) {
+                    const [sug] = scored.splice(idx, 1);
+                    scored.unshift(sug);
+                }
+                render(scored.slice(0, 12), data.title);
+            }
+        }, 280);
+    });
+});
+</script>
+
+<?php
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/index.php",
     "Main Index Source Code"
 );
-
-include_footer();
-close_database();

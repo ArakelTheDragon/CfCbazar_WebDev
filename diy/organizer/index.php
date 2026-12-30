@@ -1,46 +1,25 @@
 <?php
 // /diy/organizer/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
 if (!is_file($reusablePath)) {
-    http_response_code(500);
-    exit('Error: /includes/reusable.php library missing.');
+    die('Error: /includes/reusable.php library missing.');
 }
 require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
+cfc_page_init([
+    'url' => "/diy/organizer/index.php",
+    'parent_url' => "/diy",
+    'title' => "DIY Organizer",
+    'template' => "Generic",
+    'meta_title' => "DIY Organizer | CfCbazar",
+    'meta_desc' => "Issue-based task organizer with inline edit, drag-and-drop and editable summary.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-$url        = "/diy/organizer/index.php";
-$parent_url = "/diy";
-$title      = "DIY Organizer";
-$template   = "Generic";
-$meta_title = "DIY Organizer | CfCbazar";
-$meta_desc  = "Issue-based task organizer with inline edit, drag-and-drop and editable summary.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);render_header($title);
+render_header($title);
 ?>
 <style>
 .org-wrap { max-width: 720px; margin: 0 auto; }
@@ -623,10 +602,8 @@ trackVisit(
 </script>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/organizer",
     "DIY Organizer Source Code"
 );
-include_footer();
-close_database();
 ?>

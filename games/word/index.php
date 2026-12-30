@@ -1,80 +1,42 @@
 <?php
 // /games/word.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-
+cfc_page_init([
+    'url' => "/games/word.php",
+    'parent_url' => "/games/",
+    'title' => "Word Guess Game",
+    'template' => "Generic",
+    'meta_title' => "Word Guess Game | CfCbazar",
+    'meta_desc' => "Guess the hidden word before the timer runs out.",
+    'need_session' => true,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION = true;
 $NEED_LOGIN   = false;
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/games/word.php";
-$parent_url = "/games/";
-$title      = "Word Guess Game";
-$template   = "Generic";
-$meta_title = "Word Guess Game | CfCbazar";
-$meta_desc  = "Guess the hidden word before the timer runs out.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);// ----- Load dictionary -----
-// Note: Loading a massive JSON file on every request is very slow. 
-// We recommend converting it to a line-by-line .txt file for production.
 $dictPath = __DIR__ . '/words_dictionary.json';
 $wordsDict = file_exists($dictPath) ? json_decode(file_get_contents($dictPath), true) : [];
-
-// Fallback if file fails to load
 if (empty($wordsDict)) {
     $wordsDict = ['apple' => 'A common fruit', 'banana' => 'A yellow fruit', 'cherry' => 'A red fruit'];
 }
-
-// ----- Pick a new word -----
 if (!isset($_SESSION['word']) || empty($_SESSION['word']) || isset($_POST['new_word'])) {
     $keys = array_keys($wordsDict);
     $_SESSION['word'] = strtolower($keys[array_rand($keys)]);
     $_SESSION['start_time'] = time();
 }
-
 $word = $_SESSION['word'];
 $hint = $wordsDict[$word] ?? "No hint available.";
-
-// ----- Timer logic (Server-side calculation) -----
 $gameTimer = 20.0;
 $timeElapsed = time() - $_SESSION['start_time'];
 $timeLeft = max(0.0, $gameTimer - $timeElapsed);
-
-// If the time is already up on page load, reset it
 if ($timeLeft <= 0) {
     $_SESSION['start_time'] = time();
     $timeLeft = $gameTimer;
@@ -257,10 +219,8 @@ loop();
 </script>
 
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/word.php",
     "Word Guess Game Source Code"
 );
-include_footer();
-close_database();
 ?>

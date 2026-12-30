@@ -1,29 +1,32 @@
 <?php
 // /login.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// Load Reusable Engine
 $reusablePath = __DIR__ . '/includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: Core library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/includes/settings_global.php';
 
-// Captcha
-renderCaptchaIfNeeded();
+// Do not set the return URL to /login.php. That would wipe the page the user
+// was trying to open. getReturnUrl() reads POST/GET, session, then cookie.
+cfc_page_init([
+    'url'        => '/login.php',
+    'parent_url' => null,
+    'title'      => 'Login – ' . SITE_NAME,
+    'template'   => 'Generic',
+    'meta_title' => 'Login | ' . SITE_NAME,
+    'meta_desc'  => 'Log in to your ' . SITE_NAME . ' account.',
+    'need_session' => true,
+    'is_frontend' => true,
+    'is_backend' => false,
+    'set_return_url' => false,
+    'track' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// HTTPS
-enforce_https();
-
-// Determine where to send the user after a successful login.
-// GET takes priority; otherwise the cookie set by reusable.php; otherwise /index.php.
 $return_url = getReturnUrl('/index.php');
 
 $errors = [];
@@ -56,13 +59,13 @@ if (isset($_POST['login_user'])) {
                 $upd->close();
 
                 // Send verification email
-                $api_url = "https://cfcbazar.42web.io/mail.php";
+                $api_url = SITE_URL . "/mail.php";
                 $data = [
-                    "email"   => $email,
-                    "subject" => "CfCbazar – Verification",
-                    "heading" => "CfCbazar Verification",
-                    "intro"   => "You requested a verification code:",
-                    "message" => "Your CfCbazar verification code is: {$new_verify_code}\n\nIt expires in 1 hour.",
+                    "email"       => $email,
+                    "subject"     => "CfCbazar – Verification",
+                    "heading"     => "CfCbazar Verification",
+                    "intro"       => "You requested a verification code:",
+                    "message"     => "Your CfCbazar verification code is: {$new_verify_code}\n\nIt expires in 1 hour.",
                     "footer_note" => "If you did not request this, you can safely ignore this email."
                 ];
                 $options = [
@@ -84,6 +87,15 @@ if (isset($_POST['login_user'])) {
                     exit();
                 }
             } else {
+                // Record last_login timestamp
+                $lastLogin = date('Y-m-d H:i:s');
+                $loginUpd = $conn->prepare("UPDATE users SET last_login = ? WHERE id = ?");
+                if ($loginUpd) {
+                    $loginUpd->bind_param("si", $lastLogin, $id);
+                    $loginUpd->execute();
+                    $loginUpd->close();
+                }
+
                 // Successful login
                 session_regenerate_id(true);
                 $_SESSION['email']   = $email;
@@ -92,6 +104,7 @@ if (isset($_POST['login_user'])) {
 
                 // Clear the remembered page so it doesn't fire again next time.
                 clearReturnUrl();
+                unset($_SESSION['redirect_after_login']);
 
                 header("Location: " . $return_url);
                 exit();
@@ -103,14 +116,20 @@ if (isset($_POST['login_user'])) {
     }
 }
 
-// Header + Menu
-$title = "Login – CfCbazar";
-include_header($title);
-include_menu();
-render_top_userbar();
-?>
 
-<main class="container" style="max-width:480px; margin: 3rem auto;">
+trackVisit(
+    slug:      $url,
+    parentUrl: $parent_url,
+    title:     $title,
+    template:  $template,
+    metaTitle: $meta_title,
+    metaDesc:  $meta_desc
+);
+
+render_header($title, $meta_desc);
+?>
+<main class="content">
+<div class="container" style="max-width:480px; margin: 3rem auto;">
     <div class="card">
         <h2 class="page-title" style="text-align:center; margin-bottom:1.5rem;">Login</h2>
 
@@ -123,26 +142,29 @@ render_top_userbar();
         <?php endif; ?>
 
         <form method="post" action="login.php" autocomplete="off">
+            <input type="hidden" name="return_url" value="<?= htmlspecialchars($return_url, ENT_QUOTES, 'UTF-8') ?>">
             <div class="form-group">
                 <label for="email">Email</label>
                 <input type="email" id="email" name="email" required autocomplete="username">
             </div>
-
             <div class="form-group">
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" required autocomplete="current-password">
             </div>
-
             <div class="form-group">
                 <button type="submit" class="btn btn-primary" name="login_user">Login</button>
             </div>
-
             <p style="margin-top:1.2rem; text-align:center;">
                 Not yet a member? <a href="register.php">Sign up</a><br>
                 <a href="forgot_password.php">Forgot Your Password?</a>
             </p>
         </form>
     </div>
+</div>
 </main>
-
-<?php include_footer(); ?>
+<?php
+cfc_page_end(
+    "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/login.php",
+    "Source Code"
+);
+?>

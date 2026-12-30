@@ -1,85 +1,34 @@
 <?php
 // /diy/pic-assembler-flash-a-led/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-//require_once __DIR__ . '/../../includes/settings_local.php'; // deleted
+    require_once $downloadHandlerPath;
+        require_download($_GET['file']);
+cfc_page_init([
+    'url' => "diy/pic-assembler-flash-a-led/index.php",
+    'parent_url' => "diy",
+    'title' => "PIC Assembler: Flash an LED at ~1 Hz (PIC10F200 & PIC12F508) — Gooligum Guide",
+    'template' => "Generic",
+    'meta_title' => "PIC Assembler: Flash an LED at ~1 Hz (PIC10F200 & PIC12F508) | Gooligum Tutorial & ZIP",
+    'meta_desc' => "Flash an LED on GP1 at ~1 Hz with PIC10F200 and PIC12F508. Covers XOR bit toggling, read-modify-write & shadow register SGPIO, delay loops, 16-page PDF summary, and Baseline-140402.zip.",
+    'need_session' => true,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $NEED_SESSION = true;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN         = false;   // 1
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "diy/pic-assembler-flash-a-led/index.php";
-$parent_url = "diy"; // NULL or path to parent folder, for diy/ebook/index.php the parent url is diy
-$title      = "PIC Assembler: Flash an LED at ~1 Hz (PIC10F200 & PIC12F508) — Gooligum Guide";
-$template   = "Generic";
-$meta_title = "PIC Assembler: Flash an LED at ~1 Hz (PIC10F200 & PIC12F508) | Gooligum Tutorial & ZIP";
-$meta_desc  = "Flash an LED on GP1 at ~1 Hz with PIC10F200 and PIC12F508. Covers XOR bit toggling, read-modify-write & shadow register SGPIO, delay loops, 16-page PDF summary, and Baseline-140402.zip.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-custom_edge_protection($conn);
-
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-// --- Intercept Downloads -----------------------------------------------------
 $downloadHandlerPath = __DIR__ . '/../../includes/download.php';
 if (file_exists($downloadHandlerPath)) {
-    require_once $downloadHandlerPath;
-
-    // Check if a specific file is requested via the '?file=' parameter
     if (isset($_GET['file'])) {
-        require_download($_GET['file']);
         exit;
     }
 }
 
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-// <head>, CSS/JS from /assets/, nav
 render_header($title, $meta_desc);
 
 $safeTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
@@ -188,10 +137,8 @@ echo '</div>';
 echo '</main>';
 
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/pic-assembler-flash-a-led/index.php",
     "Source Code"
 );
-include_footer();
-close_database();
 ?>

@@ -1,16 +1,37 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Typing Speed Test</title>
-  <style>
-    body {
+<?php
+// games/type/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+cfc_page_init([
+    'url' => '/games/type/index.php',
+    'parent_url' => '/games/type',
+    'title' => 'Typing Speed Test',
+    'template' => 'Generic',
+    'meta_title' => 'Typing Speed Test',
+    'meta_desc' => 'Typing Speed Test',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
+?>
+
+<style>
+    main.cfc-embed {
       font-family: 'Segoe UI', sans-serif;
       background: #fdfdfd;
       color: #333;
       text-align: center;
-      padding: 30px;
+      padding: 12px;
+      box-sizing: border-box;
     }
+    @media (max-width: 500px) { input[type="text"] { width: 90%; font-size: 1.1rem; } #word { font-size: 1.5rem; } }
 
     h1 {
       margin-bottom: 10px;
@@ -53,10 +74,8 @@
       cursor: pointer;
     }
   </style>
-</head>
-<body>
-
-  <h1>Typing Speed Test</h1>
+<main class="content cfc-embed">
+<h1>Typing Speed Test</h1>
 
   <div id="instructions">
     Type the words as fast and accurately as you can.<br>
@@ -152,6 +171,9 @@
       startGame();
     });
   </script>
-
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/type/index.php',
+    'Source Code'
+);

@@ -1,50 +1,30 @@
 <?php
-// orpg.php — TokenQuest ORPG main page
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// Safe include for reusable.php and its functions
+// games/wtk-orpg/index.php — TokenQuest ORPG
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-
-    if (function_exists('trackVisit')) {
-        trackVisit("games-wtk");
-    }
-
-    // Set return URL for login redirect
-    if (function_exists('setReturnUrlCookie')) {
-        setReturnUrlCookie("/orpg.php", 300);
-    }
-
-    // Optional redirectToReturnUrl (currently disabled)
-    if (function_exists('redirectToReturnUrl')) {
-        // redirectToReturnUrl('/orpg.php');
-    }
-
-    // Check if captcha was passed in 24 hours
-    if (function_exists('renderCaptchaIfNeeded')) {
-        renderCaptchaIfNeeded();
-    }
-
-    // Render header
-    if (function_exists('include_header')) {
-        include_header();
-    }
-
-    // Render menu
-    if (function_exists('include_menu')) {
-        include_menu();
-    }
-} else {
-    echo "reusable.php not found";
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// 1) Require login
+cfc_page_init([
+    'url' => '/games/wtk-orpg/index.php',
+    'parent_url' => '/games',
+    'title' => 'TokenQuest ORPG',
+    'template' => 'Generic',
+    'meta_title' => 'TokenQuest ORPG | CfCbazar',
+    'meta_desc' => 'Solve challenges, earn tokens, and upgrade gear in TokenQuest.',
+    'need_session' => true,
+    'need_login' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+
+// 1) Require login (session email, not captcha)
 if (!isset($_SESSION['email'])) {
-    $return_url = urlencode($_SERVER['REQUEST_URI']);
+    $return_url = urlencode($_SERVER['REQUEST_URI'] ?? '/games/wtk-orpg/index.php');
     header("Location: /login.php?return_url={$return_url}");
     exit;
 }
@@ -196,6 +176,7 @@ $gear   = [
     'boots'         => $user['boots'] ?? '',
     'gloves'        => $user['gloves'] ?? ''
 ];
+render_header($title, $meta_desc);
 ?>
 
 <style>
@@ -454,8 +435,8 @@ html {
 </main>
 
 <?php
-if (function_exists('include_footer')) {
-    include_footer();
-}
-?>
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/wtk-orpg/index.php',
+    'Source Code'
+);
 

@@ -1,75 +1,37 @@
 <?php
 // /info.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/includes/settings_global.php';
 
-$NEED_SESSION       = false;
-$NEED_LOGIN         = false;
-$NEED_CART          = false;
-$NEED_ADMIN         = false;
-$NEED_MODERATOR     = false;
-$NEED_CONTRIBUTOR   = false;
-$NEED_VIP           = false;
-$NEED_STANDARD_USER = false;
+cfc_page_init([
+    'url'        => '/info.php',
+    'parent_url' => null,
+    'title'      => 'CfCbazar Info — DIY catalog, tools, guides & platforms',
+    'template'   => 'Generic',
+    'meta_desc'  => 'How CfCbazar is organized: free DIY tools and guides under /diy, browser games, Free TV, eBay and Amazon KDP eBooks, and the public site layout.',
+    'need_session' => false,
+    'need_login' => false,
+    'need_cart' => false,
+    'need_admin' => false,
+    'is_frontend' => true,
+    'is_backend' => false,
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-$IS_FRONTEND        = true;
-$IS_BACKEND         = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/info.php";
-$parent_url = null;
-$title      = "Info page | " . SITE_NAME;
-$template   = "Generic";
-$meta_title = SITE_NAME . " system description, model and development plans.";
-$meta_desc  = "CfCbazar is DIY-built. DIY Smart Deals, DIY tools, DIY games, and DIY-curated streams — designed and built in-house.";
-
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-// Load JSON data before header so we fail cleanly if the file is missing
-$jsonPath = $_SERVER['DOCUMENT_ROOT'] . "/info.json";
+$jsonPath = $_SERVER['DOCUMENT_ROOT'] . '/info.json';
 $jsonData = [];
 if (is_file($jsonPath)) {
-    $jsonData = json_decode((string)file_get_contents($jsonPath), true) ?? [];
+    $jsonData = json_decode((string) file_get_contents($jsonPath), true) ?? [];
 }
 
-render_header($title);
+render_header($title, $meta_desc);
 ?>
 <style>
 .info-page h1 {
@@ -282,10 +244,8 @@ render_header($title);
 </div>
 </main>
 <?php
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/info.php",
     "Source Code"
 );
-include_footer();
-close_database();
 ?>

@@ -1,46 +1,51 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<?php
+// games/basket/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-  <title>Falling Object Catcher – Fun Reflex & Speed Game</title>
-  <meta name="description" content="Play Falling Object Catcher – a free online reflex game. Move your basket to catch falling objects, increase your score, and test your speed and coordination.">
-  <meta name="keywords" content="falling object game, basket catching game, reflex game, online speed game, free browser game, catch the falling object">
-  <meta name="author" content="CfCbazar">
+cfc_page_init([
+    'url' => '/games/basket/index.php',
+    'parent_url' => '/games/basket',
+    'title' => 'Falling Object Catcher – Fun Reflex & Speed Game',
+    'template' => 'Generic',
+    'meta_title' => 'Falling Object Catcher – Fun Reflex & Speed Game',
+    'meta_desc' => 'Play Falling Object Catcher – a free online reflex game. Move your basket to catch falling objects, increase your score, and test your speed and coordination.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
+?>
 
-  <!-- Open Graph for Social Media -->
-  <meta property="og:title" content="Falling Object Catcher – Test Your Reflexes">
-  <meta property="og:description" content="Move the basket, catch the objects, and rack up points in this fun online reaction game!">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://yourwebsite.com/falling-object-catcher">
-  <meta property="og:image" content="https://yourwebsite.com/images/falling-object-catcher-thumbnail.jpg">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Falling Object Catcher – Reflex Challenge">
-  <meta name="twitter:description" content="Catch the falling objects before they hit the ground! Play this free reflex and coordination game now.">
-  <meta name="twitter:image" content="https://yourwebsite.com/images/falling-object-catcher-thumbnail.jpg">
-
-  <style>
-    body {
+<style>
+    main.cfc-embed {
       margin: 0;
       background: #f3f3f3;
       display: flex;
       justify-content: center;
       align-items: center;
-      height: 100vh;
+      min-height: calc(100vh - 80px);
       font-family: Arial, sans-serif;
       flex-direction: column;
+      padding: 10px;
+      box-sizing: border-box;
     }
     canvas {
       background: #3498db;
       border: 2px solid #fff;
       display: block;
-      width: 90%;
-      height: 60%;
-      margin-bottom: 5%;
+      width: 100%;
+      max-width: 400px;
+      height: auto;
+      aspect-ratio: 16/9;
+      margin-bottom: 10px;
     }
+    @media (max-width: 500px) { canvas { max-width: 100%; } .btn { padding: 12px 16px; font-size: 1rem; } }
     .controls {
       display: flex;
       justify-content: center;
@@ -86,10 +91,8 @@
       text-align: center;
     }
   </style>
-</head>
-<body>
-
-  <header>
+<main class="content cfc-embed">
+<header>
     <h1>Falling Object Catcher Game</h1>
     <p>Catch as many falling objects as you can before they hit the ground! Improve your reflexes and hand-eye coordination.</p>
   </header>
@@ -219,5 +222,9 @@
     setInterval(createFallingObject, 1000);
     updateGame();
   </script>
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/basket/index.php',
+    'Source Code'
+);

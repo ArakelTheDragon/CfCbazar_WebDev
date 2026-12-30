@@ -1,92 +1,35 @@
 <?php
 // /diy/generic-template-kicad-lm2596-5V-circuit-and-pcb/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-//require_once __DIR__ . '/../../includes/settings_local.php'; // deleted
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN         = false;   // 1
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "generic-template-kicad-lm2596-5V-circuit-and-pcb";
-$parent_url = "/diy/generic-template-kicad-lm2596-5V-circuit-and-pcb";
-$title      = "KiCad LM2596 5V Power Supply Based on the Adjustable IC";
-$template   = "Generic";
-$meta_title = "Free Circuits";
-$meta_desc  = "KiCad project for an LM2596S-ADJ based 5V power supply. High efficiency, 3A output, industrial grade switching regulator.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-// Ensure Session is active before download processing to prevent header warnings
+    require_once $downloadHandlerPath;
+        require_download($_GET['file']);
+cfc_page_init([
+    'url' => "generic-template-kicad-lm2596-5V-circuit-and-pcb",
+    'parent_url' => "/diy/generic-template-kicad-lm2596-5V-circuit-and-pcb",
+    'title' => "KiCad LM2596 5V Power Supply Based on the Adjustable IC",
+    'template' => "Generic",
+    'meta_title' => "Free Circuits",
+    'meta_desc' => "KiCad project for an LM2596S-ADJ based 5V power supply. High efficiency, 3A output, industrial grade switching regulator.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($parent_url);
-
-// --- Intercept Downloads -----------------------------------------------------
 $downloadHandlerPath = __DIR__ . '/../../includes/download.php';
 if (file_exists($downloadHandlerPath)) {
-    require_once $downloadHandlerPath;
-    
-    // Check if a specific file is requested via the '?file=' parameter
     if (isset($_GET['file'])) {
-        require_download($_GET['file']);
         exit;
     }
 }
 
-// --- Page Tracking & Setup ---------------------------------------------------
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-setReturnUrl($parent_url);
-
-// <head>, CSS/JS from /assets/, nav
 render_header($title, $meta_desc);
 
 // --- page body (high-level functions only) ---
@@ -354,10 +297,8 @@ echo '</div>';
 echo '</main>';
 
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/generic-template-kicad-lm2596-5V-circuit-and-pcb",
     "KiCad LM2596 5V Power Supply Source Files"
 );
-include_footer();
-close_database();
 ?>

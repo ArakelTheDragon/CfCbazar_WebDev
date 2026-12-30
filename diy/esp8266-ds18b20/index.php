@@ -1,71 +1,24 @@
 <?php
 // /diy/esp8266-ds18b20/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-//require_once __DIR__ . '/../../includes/settings_local.php'; // deleted
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN         = false;   // 1
-// $NEED_MODERATOR     = false;   // 2
-// $NEED_CONTRIBUTOR   = false;   // 3
-// $NEED_VIP           = false;   // 4
-// $NEED_STANDARD_USER = false;   // 5
-// $IS_FRONTEND        = true;
-// $IS_BACKEND         = false;
+cfc_page_init([
+    'url' => "/diy/esp8266-ds18b20/index.php",
+    'parent_url' => "/diy/esp8266-ds18b20",
+    'title' => "Interfacing DS18B20 Temperature Sensor with ESP8266 NodeMCU",
+    'template' => "Generic",
+    'meta_title' => "Free Circuits",
+    'meta_desc' => "Learn how to connect a DS18B20 1-Wire digital temperature sensor to an ESP8266 (NodeMCU) board and read temperature values via the Serial Monitor in Celsius.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/esp8266-ds18b20/index.php";
-$parent_url = "/diy/esp8266-ds18b20";
-$title      = "Interfacing DS18B20 Temperature Sensor with ESP8266 NodeMCU";
-$template   = "Generic";
-$meta_title = "Free Circuits";
-$meta_desc  = "Learn how to connect a DS18B20 1-Wire digital temperature sensor to an ESP8266 (NodeMCU) board and read temperature values via the Serial Monitor in Celsius.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-// <head>, CSS/JS from /assets/, nav
 render_header($title, $meta_desc);
 
 // --- page body (high-level functions only) ---
@@ -197,10 +150,8 @@ echo '</div>';
 echo '</main>';
 
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/esp8266-ds18b20",
     "ESP8266 + DS18B20 Source Code"
 );
-include_footer();
-close_database();
 ?>

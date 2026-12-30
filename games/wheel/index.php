@@ -1,63 +1,28 @@
 <?php
-// wheel.php — Public Wheel of Fortune Game with Simulated Cash, Visit Tracking, and SEO
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-require __DIR__ . '/../../config.php'; // defines $conn
-
-// Visit tracking
-$uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$path = ($uri === '/' ? '/index.php' : $uri);
-
-$upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-if ($upd) {
-    $upd->bind_param('s', $path);
-    $upd->execute();
-
-    if ($upd->affected_rows === 0) {
-        $slug  = ltrim($path, '/');
-        $slug  = $slug === '' ? 'index' : $slug;
-        $title = 'Wheel of Fortune';
-
-        $ins = $conn->prepare("
-            INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-            VALUES (?, ?, ?, 1, NOW(), NOW())
-        ");
-        if ($ins) {
-            $ins->bind_param('sss', $title, $slug, $path);
-            $ins->execute();
-            $ins->close();
-        }
-    }
-    $upd->close();
+// games/wheel/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+cfc_page_init([
+    'url' => '/games/wheel/index.php',
+    'parent_url' => '/games/wheel',
+    'title' => '🎡 Wheel of Fortune | CfCbazar',
+    'template' => 'Generic',
+    'meta_title' => '🎡 Wheel of Fortune | CfCbazar',
+    'meta_desc' => 'Spin the Wheel of Fortune and win simulated cash prizes. A free game by CfCbazar — no login required!',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>🎡 Wheel of Fortune | CfCbazar</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Spin the Wheel of Fortune and win simulated cash prizes. A free game by CfCbazar — no login required!" />
-    <meta name="keywords" content="wheel of fortune, spin game, CfCbazar, free game, arcade, simulated cash, no login" />
-    <meta name="author" content="CfCbazar" />
-    <meta name="robots" content="index, follow" />
 
-    <!-- Open Graph -->
-    <meta property="og:title" content="🎡 Wheel of Fortune | CfCbazar" />
-    <meta property="og:description" content="Spin the wheel and win simulated cash prizes in CfCbazar's free arcade game. No login required!" />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://cfcbazar.ct.ws/wheel.php" />
-    <meta property="og:image" content="https://cfcbazar.ct.ws/assets/wheel-preview.png" />
-
-    <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="🎡 Wheel of Fortune | CfCbazar" />
-    <meta name="twitter:description" content="Play CfCbazar's free Wheel of Fortune game. Spin and win simulated cash!" />
-    <meta name="twitter:image" content="https://cfcbazar.ct.ws/assets/wheel-preview.png" />
-
-    <style>
+<style>
         body {
             font-family: Arial, sans-serif;
             background-color: #f2f2f2;
@@ -104,9 +69,8 @@ if ($upd) {
             background-color: #2980b9;
         }
     </style>
-</head>
-<body>
-    <h1>🎡 Wheel of Fortune</h1>
+<main class="content cfc-embed">
+<h1>🎡 Wheel of Fortune</h1>
     <h2 id="balanceDisplay">Cash: $1.000</h2>
     <h3>Spin Cost: $0.05</h3>
 
@@ -248,6 +212,9 @@ if ($upd) {
             updateBalanceDisplay();
         };
     </script>
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/wheel/index.php',
+    'Source Code'
+);

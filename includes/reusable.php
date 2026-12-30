@@ -13,11 +13,16 @@ require_once __DIR__ . '/../config.php';
 // General utility functions
 require_once __DIR__ . '/utils.php';
 
+require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/page_bootstrap.php';
+
 // File download processing
 require_once __DIR__ . '/process_download.php';
 
 // Visit tracking (trackVisit, etc.)
 require_once __DIR__ . '/tracking.php';
+require_once __DIR__ . '/page_hex.php';
+require_once __DIR__ . '/download.php';
 
 // Authentication helpers
 // Contains: setReturnUrlCookie(), getReturnUrl(), enforce_https(), checkSystemFlags(), etc.
@@ -49,6 +54,22 @@ $optional = [
     'task.php',                        // Task related functions
     'add-item.php',                    // Add item helpers
 ];
+
+require_once __DIR__ . '/ebay.php';
+
+require_once __DIR__ . '/edge_protection.php'; // Edge protection, cloudflare replacement, rate limit
+
+require_once __DIR__ . '/search.php';
+
+require_once __DIR__ . '/user_storage.php';
+require_once __DIR__ . '/file_backup.php'; 
+
+// =============================================================
+// LATEST NEWS (rendered from /includes/news.php via reusable.php)
+// =============================================================
+require_once __DIR__ . '/news.php'; // Return the last 2 news articles
+require_once __DIR__ . '/tiny_model.php';
+require_once __DIR__ . '/render_section.php';
 
 foreach ($optional as $file) {
     $path = __DIR__ . '/' . $file;

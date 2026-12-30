@@ -198,6 +198,20 @@ if (!function_exists('isSafeReturnUrl')) {
         if (preg_match('/[\x00-\x1F\x7F\s]/', $url)) {
             return false;
         }
+        $path = parse_url($url, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') {
+            $path = $url;
+        }
+        $blocked = [
+            '/login.php',
+            '/logout.php',
+            '/register.php',
+            '/verify.php',
+            '/forgot_password.php',
+        ];
+        if (in_array($path, $blocked, true)) {
+            return false;
+        }
         return true;
     }
 }
@@ -231,10 +245,23 @@ if (!function_exists('getReturnUrl')) {
      */
     function getReturnUrl(string $default = '/index.php'): string
     {
+        // 1) Explicit form / query param from the login page
+        if (isset($_POST['return_url']) && is_string($_POST['return_url'])
+            && isSafeReturnUrl($_POST['return_url'])) {
+            return $_POST['return_url'];
+        }
         if (isset($_GET['return_url']) && is_string($_GET['return_url'])
             && isSafeReturnUrl($_GET['return_url'])) {
             return $_GET['return_url'];
         }
+        // 2) Session target set by bootstrap() when NEED_LOGIN redirected here
+        if (session_status() === PHP_SESSION_ACTIVE
+            && isset($_SESSION['redirect_after_login'])
+            && is_string($_SESSION['redirect_after_login'])
+            && isSafeReturnUrl($_SESSION['redirect_after_login'])) {
+            return $_SESSION['redirect_after_login'];
+        }
+        // 3) Cookie set by setReturnUrl() on the protected page (before bootstrap)
         if (isset($_COOKIE['return_url']) && is_string($_COOKIE['return_url'])
             && isSafeReturnUrl($_COOKIE['return_url'])) {
             return $_COOKIE['return_url'];

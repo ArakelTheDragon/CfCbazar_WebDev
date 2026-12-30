@@ -1,63 +1,30 @@
 <?php
-// dino.php — Public Dino Runner Game with Visit Tracking & SEO
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// Load reusable + trackVisit
+// games/dino/index.php
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-    if (function_exists('trackVisit')) trackVisit("games-dino");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// Page visit tracking (safe even without login/tokens)
-if (isset($conn)) {
-    $uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    $path = ($uri === '/' ? '/index.php' : $uri);
-
-    $upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-    if ($upd) {
-        $upd->bind_param('s', $path);
-        $upd->execute();
-
-        if ($upd->affected_rows === 0) {
-            $slug  = ltrim($path, '/');
-            $slug  = $slug === '' ? 'index' : $slug;
-            $title = 'Dino Runner Game';
-
-            $ins = $conn->prepare("
-                INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-                VALUES (?, ?, ?, 1, NOW(), NOW())
-            ");
-            if ($ins) {
-                $ins->bind_param('sss', $title, $slug, $path);
-                $ins->execute();
-                $ins->close();
-            }
-        }
-        $upd->close();
-    }
-
-    $conn->close();
-}
+cfc_page_init([
+    'url' => '/games/dino/index.php',
+    'parent_url' => '/games/dino',
+    'title' => 'Dino Runner — Free Browser Game',
+    'template' => 'Generic',
+    'meta_title' => 'Dino Runner — Free Browser Game',
+    'meta_desc' => 'Play Dino Runner, a fast-paced browser game. Jump over obstacles, dodge cacti, and challenge your reflexes. No login or tokens required.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport"
-        content="width=device-width,
-                 initial-scale=1.0,
-                 maximum-scale=1.0,
-                 user-scalable=no" />
-  <title>Dino Runner — Free Browser Game</title>
-  <meta name="description" content="Play Dino Runner, a fast-paced browser game. Jump over obstacles, dodge cacti, and challenge your reflexes. No login or tokens required.">
-  <meta name="keywords" content="dino runner, browser game, free game, no login, arcade, jump game, obstacle game">
-  <meta name="author" content="CFCBazar">
-  <style>
+
+<style>
     * { margin: 0; padding: 0; }
-    html, body {
+    .cfc-embed {
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
       justify-content: center; align-items: center;
@@ -68,15 +35,21 @@ if (isset($conn)) {
     }
     #game-container {
       position: relative;
-      width: 600px; height: 200px;
+      width: 100%;
+      max-width: 600px;
+      height: auto;
+      aspect-ratio: 3 / 1;
       transition: transform 0.3s ease;
     }
     canvas {
       border: 2px solid #555;
       background: #fff;
       display: block;
+      width: 100%;
+      height: 100%;
       touch-action: none;
     }
+    @media (max-width: 600px) { #game-container { max-width: 100%; } }
     #rotate-overlay {
       position: absolute; top: 0; left: 0; right: 0; bottom: 0;
       background: rgba(0,0,0,0.85);
@@ -98,10 +71,8 @@ if (isset($conn)) {
       }
     }
   </style>
-</head>
-<body>
-
-  <div id="rotate-overlay">
+<main class="content cfc-embed">
+<div id="rotate-overlay">
     Please rotate your device<br>into landscape to play.
   </div>
 
@@ -310,6 +281,9 @@ if (isset($conn)) {
 
     reset();
   </script>
-</body>
-</html>
-
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/dino/index.php',
+    'Source Code'
+);

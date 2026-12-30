@@ -1,6 +1,14 @@
 User-agent: *
 Allow: /
 Disallow: /admin.php
+Disallow: /login.php
+Disallow: /register.php
+Disallow: /forgot_password.php
+Disallow: /profile.php
+Disallow: /verify.php
+Disallow: /diy/admin
+Disallow: /diy/.backups
+Disallow: /diy/*/admin.php
 Disallow: /includes/
 Disallow: /private/
 Disallow: /vendor/
@@ -9,4 +17,5 @@ Disallow: /PHPMailer/
 Disallow: /logs/
 Disallow: /docker/
 Disallow: /memory/
-Sitemap: https://cfcbazar.8bit.ca/sitemap.xml
+Sitemap: https://cfcbazar.cloud-ip.cc/sitemap.php
+Sitemap: https://cfcbazar.cloud-ip.cc/sitemap.xml

@@ -14,14 +14,11 @@ if (!function_exists('render_top_userbar')) {
     {
         // Edit this list freely – text + URL
         $ads = [
-            ['text' => '🛒 Smart Deals on eBay',           'url' => 'https://ebay.us/m/DM1tRs'],
-            ['text' => '🎨 Visit our Etsy Store',          'url' => 'https://cfcbazar.etsy.com'],
-            ['text' => '🛍️ Shopify Store – New Items',    'url' => 'https://store-cfcbazar.myshopify.com/'],
-            ['text' => '🛠️ Free DIY Tools & Guides',      'url' => '/diy/'],
-            ['text' => '🎮 Play Games & Earn Tokens',     'url' => '/games/'],
-            ['text' => '💰 Worker Dashboard',             'url' => '/worktoken/'],
-            ['text' => '📺 Free TV & Entertainment',      'url' => 'https://www.youtube.com/@cfcbazar/playlists'],
-            ['text' => '📢 Join Smart Deals Facebook Group', 'url' => 'https://www.facebook.com/groups/'],
+            ['text' => '📚 DIY eBooks',                    'url' => 'https://ebay.us/m/DM1tRs'],
+            ['text' => '🛠️ DIY Tools',                    'url' => '/diy/'],
+            ['text' => '🎮 DIY Games',                    'url' => '/games/'],
+            ['text' => '📺 DIY-curated streams',          'url' => 'https://www.youtube.com/@cfcbazar/playlists'],
+            ['text' => '🔗 DIY Smart Deals',              'url' => 'https://www.facebook.com/groups/195994786555718/'],
         ];
 
         $id = 'cfc-adbar-' . substr(md5((string) microtime(true)), 0, 6);

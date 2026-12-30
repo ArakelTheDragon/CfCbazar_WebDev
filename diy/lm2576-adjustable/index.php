@@ -1,61 +1,23 @@
 <?php
 // /diy/lm2576-adjustable/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/lm2576-adjustable/index.php";
-$parent_url = "/diy/lm2576-adjustable";
-$title      = "LM2576HV Adjustable Power Supply (1.2V–50V, 3A)";
-$template   = "Generic";
-$meta_title = "LM2576HV Adjustable Power Supply Tutorial";
-$meta_desc  = "DIY adjustable DC power supply using the LM2576HV-ADJ switching regulator. Works with 12V, 24V, 36V and 48V inputs, providing 1.2V to ~50V at up to 3A.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
+cfc_page_init([
+    'url' => "/diy/lm2576-adjustable/index.php",
+    'parent_url' => "/diy/lm2576-adjustable",
+    'title' => "LM2576HV Adjustable Power Supply (1.2V–50V, 3A)",
+    'template' => "Generic",
+    'meta_title' => "LM2576HV Adjustable Power Supply Tutorial",
+    'meta_desc' => "DIY adjustable DC power supply using the LM2576HV-ADJ switching regulator. Works with 12V, 24V, 36V and 48V inputs, providing 1.2V to ~50V at up to 3A.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 
 render_header($title);
 ?>
@@ -147,10 +109,8 @@ render_header($title);
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/lm2576-adjustable",
     "LM2576HV Adjustable Power Supply Source Code"
 );
-include_footer();
-close_database();
 ?>

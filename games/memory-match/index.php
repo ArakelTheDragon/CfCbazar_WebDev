@@ -1,47 +1,29 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Play Memory Match Game Online – Free Brain Training</title>
-  
-  <!-- SEO Meta Tags -->
-  <meta name="description" content="Play the free Memory Match Game online! Flip cards, find matching pairs, and train your brain while having fun. No downloads, instant play.">
-  <meta name="keywords" content="memory match game, free online game, matching pairs, card game, brain training, memory game online, puzzle game, fun game, cognitive training">
-  <meta name="author" content="CfCbazar">
-  
-  <!-- Open Graph / Facebook -->
-  <meta property="og:title" content="Memory Match Game – Free Online Brain Training">
-  <meta property="og:description" content="Challenge your memory with this fun and free matching pairs card game. Play instantly in your browser.">
-  <meta property="og:image" content="https://example.com/memory-match-thumbnail.jpg">
-  <meta property="og:url" content="https://example.com/memory-match">
-  <meta property="og:type" content="website">
-  
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Memory Match Game – Play Free Online">
-  <meta name="twitter:description" content="Flip cards, match pairs, and improve your memory. Free browser game, no download needed.">
-  <meta name="twitter:image" content="https://example.com/memory-match-thumbnail.jpg">
-  
-  <!-- Structured Data for Google Rich Snippets -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Game",
-    "name": "Memory Match Game",
-    "description": "A free online card matching game to train memory and cognitive skills.",
-    "genre": ["Puzzle", "Memory", "Card Game"],
-    "image": "https://example.com/memory-match-thumbnail.jpg",
-    "url": "https://example.com/memory-match",
-    "author": {
-      "@type": "Organization",
-      "name": "CfCbazar"
-    }
-  }
-  </script>
-  
-  <style>
-    body {
+<?php
+// games/memory-match/index.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
+}
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
+
+cfc_page_init([
+    'url' => '/games/memory-match/index.php',
+    'parent_url' => '/games/memory-match',
+    'title' => 'Play Memory Match Game Online – Free Brain Training',
+    'template' => 'Generic',
+    'meta_title' => 'Play Memory Match Game Online – Free Brain Training',
+    'meta_desc' => 'Play the free Memory Match Game online! Flip cards, find matching pairs, and train your brain while having fun. No downloads, instant play.',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
+render_header($title, $meta_desc);
+?>
+
+<style>
+    main.cfc-embed {
       margin: 0;
       font-family: Arial, sans-serif;
       background: #2c3e50;
@@ -49,9 +31,12 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      height: 100vh;
+      justify-content: flex-start;
+      min-height: calc(100vh - 80px);
+      padding: 12px;
+      box-sizing: border-box;
     }
+    @media (max-width: 500px) { .game-board { width: 95%; } h1 { font-size: 1.4rem; } }
     h1 {
       margin-bottom: 10px;
       font-size: 2em;
@@ -147,9 +132,7 @@
       background: #c0392b;
     }
   </style>
-</head>
-<body>
-
+<main class="content cfc-embed">
 <h1>Free Memory Match Game – Flip, Match & Train Your Brain</h1>
 <p>Test your memory skills with our free online memory match card game. Find all the matching pairs as fast as you can!</p>
 
@@ -276,6 +259,9 @@
 
   startGame();
 </script>
-
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/memory-match/index.php',
+    'Source Code'
+);

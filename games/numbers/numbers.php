@@ -1,116 +1,83 @@
 <?php
-// numbers.php – Safe version with visit tracking
-
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-session_start();
-include("config.php");
-
-// ==== Visit Tracking ====
-$uri  = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$path = ($uri === '/' ? '/index.php' : $uri);
-
-$upd = $conn->prepare("UPDATE pages SET visits = visits + 1, updated_at = NOW() WHERE path = ?");
-if ($upd) {
-    $upd->bind_param('s', $path);
-    $upd->execute();
-
-    if ($upd->affected_rows === 0) {
-        $slug  = ltrim($path, '/');
-        $slug  = $slug === '' ? 'index' : $slug;
-        $title = 'Numbers Directory';
-
-        $ins = $conn->prepare("
-            INSERT INTO pages (title, slug, path, visits, created_at, updated_at)
-            VALUES (?, ?, ?, 1, NOW(), NOW())
-        ");
-        if ($ins) {
-            $ins->bind_param('sss', $title, $slug, $path);
-            $ins->execute();
-            $ins->close();
-        }
-    }
-    $upd->close();
+// games/numbers/numbers.php
+$reusablePath = __DIR__ . '/../../includes/reusable.php';
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
+require_once $reusablePath;
+require_once __DIR__ . '/../../includes/settings_global.php';
 
-// ==== DB Connection Check ====
-if (!$conn || $conn->connect_error) {
-    http_response_code(500);
-    die("Database connection failed.");
-}
+cfc_page_init([
+    'url' => '/games/numbers/numbers.php',
+    'parent_url' => '/games/numbers',
+    'title' => 'Numbers Directory',
+    'template' => 'Generic',
+    'meta_title' => 'Numbers Directory',
+    'meta_desc' => 'Search and explore phone numbers and their associations. Add entries if you',
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'need_session' => true,
+    'need_login' => false,
+    'to_be_synced_with_git' => true,
+]);
 
-// ==== Logged-in email ====
 $userEmail = $_SESSION['email'] ?? null;
-
-// ==== Check if admin ====
 $isAdmin = false;
-if ($userEmail) {
-    $stmt = $conn->prepare("SELECT status FROM users WHERE email = ?");
-    $stmt->bind_param("s", $userEmail);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    if ($row = $result->fetch_assoc()) {
-        if ((int)$row['status'] === 1) {
-            $isAdmin = true;
+if ($userEmail && isset($conn) && $conn instanceof mysqli) {
+    $stmt = $conn->prepare('SELECT status FROM users WHERE email = ?');
+    if ($stmt) {
+        $stmt->bind_param('s', $userEmail);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        if ($row = $result->fetch_assoc()) {
+            $isAdmin = ((int) $row['status'] === 1);
         }
+        $stmt->close();
     }
-    $stmt->close();
 }
 
-// ==== JSON file handling ====
-$jsonFile = __DIR__ . "/numbers.json";
-
-// Create file if missing
-if (!file_exists($jsonFile)) {
-    file_put_contents($jsonFile, json_encode([]));
+$jsonFile = __DIR__ . '/numbers.json';
+if (!is_file($jsonFile)) {
+    file_put_contents($jsonFile, '[]');
 }
-
-// Read JSON safely
-$data = json_decode(file_get_contents($jsonFile), true);
+$data = json_decode((string) file_get_contents($jsonFile), true);
 if (!is_array($data)) {
     $data = [];
 }
 
-// ==== CSRF token generation ====
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(16));
 }
 
-// ==== Add new number (Admin only) ====
 if ($isAdmin && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['number'], $_POST['associated'], $_POST['csrf_token'])) {
-    if (hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        $data[] = [
-            "number" => trim($_POST['number']),
-            "associated_with" => trim($_POST['associated'])
-        ];
-        file_put_contents($jsonFile, json_encode($data, JSON_PRETTY_PRINT), LOCK_EX);
-        header("Location: " . strtok($_SERVER["REQUEST_URI"], '?'));
-        exit;
-    } else {
-        die("Invalid CSRF token.");
+    if (!hash_equals($_SESSION['csrf_token'], (string) $_POST['csrf_token'])) {
+        http_response_code(403);
+        exit('Invalid CSRF token.');
     }
+    $data[] = [
+        'number' => trim((string) $_POST['number']),
+        'associated_with' => trim((string) $_POST['associated']),
+    ];
+    file_put_contents($jsonFile, json_encode(array_values($data), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    header('Location: ' . strtok((string) ($_SERVER['REQUEST_URI'] ?? '/games/numbers/numbers.php'), '?'));
+    exit;
 }
 
-// ==== Search ====
-$search = trim($_GET['search'] ?? '');
-$results = array_filter($data, function ($entry) use ($search) {
-    return $search === '' ||
-        stripos($entry['number'], $search) !== false ||
-        stripos($entry['associated_with'], $search) !== false;
-});
+$search = trim((string) ($_GET['search'] ?? ''));
+$results = array_values(array_filter($data, function ($entry) use ($search) {
+    if (!is_array($entry)) {
+        return false;
+    }
+    $number = (string) ($entry['number'] ?? '');
+    $who = (string) ($entry['associated_with'] ?? '');
+    return $search === '' || stripos($number, $search) !== false || stripos($who, $search) !== false;
+}));
+
+render_header($title, $meta_desc);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Numbers Directory</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Search and explore phone numbers and their associations. Add entries if you're an admin." />
-    <meta name="keywords" content="phone number lookup, directory, caller ID, CfCbazar, admin tools" />
-    <meta name="robots" content="index, follow" />
-    <style>
+
+<style>
         body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
         h1, h2, h3 { text-align: center; }
         table { width: 100%; border-collapse: collapse; background: white; margin-top: 20px; }
@@ -121,9 +88,7 @@ $results = array_filter($data, function ($entry) use ($search) {
         .notice { background: #fff3cd; padding: 10px; border: 1px solid #ffeeba; margin-top: 20px; }
         form { margin-top: 20px; text-align: center; }
     </style>
-</head>
-<body>
-
+<main class="content cfc-embed">
 <h1>Numbers Directory</h1>
 
 <div class="notice">
@@ -141,8 +106,8 @@ $results = array_filter($data, function ($entry) use ($search) {
         <tr><th>Number</th><th>Associated With</th></tr>
         <?php foreach ($results as $row): ?>
         <tr>
-            <td><?= htmlspecialchars($row['number']) ?></td>
-            <td><?= htmlspecialchars($row['associated_with']) ?></td>
+            <td><?= htmlspecialchars((string) ($row['number'] ?? '')) ?></td>
+            <td><?= htmlspecialchars((string) ($row['associated_with'] ?? '')) ?></td>
         </tr>
         <?php endforeach; ?>
     </table>
@@ -153,12 +118,15 @@ $results = array_filter($data, function ($entry) use ($search) {
 <?php if ($isAdmin): ?>
     <h2>Add Number</h2>
     <form method="post">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string) ($_SESSION['csrf_token'] ?? '')) ?>">
         <input type="text" name="number" placeholder="Number" required>
         <input type="text" name="associated" placeholder="Associated With" required>
         <button type="submit">Add</button>
     </form>
 <?php endif; ?>
-
-</body>
-</html>
+</main>
+<?php
+cfc_page_end(
+    'https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/games/numbers/numbers.php',
+    'Source Code'
+);

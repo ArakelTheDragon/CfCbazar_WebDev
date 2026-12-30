@@ -68,3 +68,7 @@ Dockerfile
 # Node modules (if any)
 node_modules/
 npm-debug.log
+
+# Per-user data and single-slot file backups
+users/
+backups/

@@ -1,69 +1,26 @@
 <?php
 // /diy/nutritions/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// ------------------------
-// Load reusable functions
-// ------------------------
 $reusablePath = __DIR__ . '/../../includes/reusable.php';
-if (file_exists($reusablePath)) {
-    require_once $reusablePath;
-} else {
-    die("Error: /includes/reusable.php library missing.");
+if (!is_file($reusablePath)) {
+    die('Error: /includes/reusable.php library missing.');
 }
-
-// ------------------------
-// Settings
-// ------------------------
+require_once $reusablePath;
 require_once __DIR__ . '/../../includes/settings_global.php';
-// settings_global.php sets:
-// $NEED_SESSION = false;
-// $NEED_LOGIN   = false;
-// $NEED_CART    = false;
-// $NEED_ADMIN   = false;
-
-// ------------------------
-
-// --- Page metadata -----------------------------------------------------------
-$url        = "/diy/nutritions/index.php";
-$parent_url = "/diy/nutritions";
-$title      = "Nutrition & Calorie Counter";
-$template   = "Generic";
-$meta_title = "Nutrition & Calorie Counter";
-$meta_desc  = "Browse and compare nutrition data for dishes and ingredients, with average macros and top protein sources.";
-
-// Absolute URL for canonical / share links
-$full_url   = build_full_url($url);
-
-setReturnUrl($url);
-
-// ------------------------
-// System
-// ------------------------
-enforce_https();
-checkSystemFlags();
-if (bootstrap() !== 0) {
-    exit(1);
-}
-
-trackVisit(
-    slug:      $url,
-    parentUrl: $parent_url,
-    title:     $title,
-    template:  $template,
-    metaTitle: $meta_title,
-    metaDesc:  $meta_desc
-);
-
-// --- Permissions -------------------------------------------------------------
+cfc_page_init([
+    'url' => "/diy/nutritions/index.php",
+    'parent_url' => "/diy/nutritions",
+    'title' => "Nutrition & Calorie Counter",
+    'template' => "Generic",
+    'meta_title' => "Nutrition & Calorie Counter",
+    'meta_desc' => "Browse and compare nutrition data for dishes and ingredients, with average macros and top protein sources.",
+    'main_site' => true,
+    'to_be_backuped' => true,
+    'additional_file' => false,
+    'to_be_synced_with_git' => true,
+]);
 $userStatus     = function_exists('getUserStatus') ? (int)getUserStatus() : 0;
 $canAddSections = in_array($userStatus, [1, 2, 3], true);
-
-// --- Data file ---------------------------------------------------------------
 $json_file = __DIR__ . '/nutrition.json';
-
 if (!file_exists($json_file)) {
     $sample_data = [
         [
@@ -84,45 +41,35 @@ if (!file_exists($json_file)) {
     ];
     file_put_contents($json_file, json_encode($sample_data, JSON_PRETTY_PRINT));
 }
-
 $action = $_GET['action'] ?? '';
 $error  = '';
-
 if ($action === 'add' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_add_item'])) {
     $error = process_add_nutrition_item($json_file, 'index.php');
 }
-
-// --- Load data ---------------------------------------------------------------
 $raw_json = file_get_contents($json_file);
 $dishes   = json_decode($raw_json, true) ?? [];
-
 function get_val(array $item, string $key): float {
     return (isset($item[$key]) && $item[$key] !== '' && $item[$key] !== null)
         ? (float)$item[$key]
         : 0;
 }
-
 $keys     = ['grams', 'calories', 'carbs', 'protein', 'fat', 'fiber', 'cholesterol', 'sodium', 'potassium', 'calcium', 'salt', 'iron'];
 $totals   = array_fill_keys($keys, 0);
 $averages = array_fill_keys($keys, 0);
-
 $total_items          = count($dishes);
 $highest_protein_name = 'N/A';
 $highest_protein_val  = 0;
-
 if ($total_items > 0) {
     foreach ($dishes as $dish) {
         foreach ($keys as $k) {
             $totals[$k] += get_val($dish, $k);
         }
-
         $p = get_val($dish, 'protein');
         if ($p > $highest_protein_val) {
             $highest_protein_val  = $p;
             $highest_protein_name = $dish['name'] ?? 'Unknown';
         }
     }
-
     foreach ($keys as $k) {
         $averages[$k] = round($totals[$k] / $total_items, 1);
     }
@@ -296,10 +243,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <?php
 // --- mandatory footer ---
-cfc_footer(
+cfc_page_end(
     "https://github.com/ArakelTheDragon/CfCbazar_WebDev/tree/main/diy/nutritions",
     "Tool GitHub Source Code"
 );
-include_footer();
-close_database();
 ?>

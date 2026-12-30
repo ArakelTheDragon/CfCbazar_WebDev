@@ -1,244 +1,217 @@
 <?php
-// /sitemap.php
+// /sitemap.php — XML sitemap for crawlers.
+// Also refreshes /sitemap.xml, which nginx serves directly and uses as the
+// 404/403 error document (docker/nginx/default.conf).
 declare(strict_types=1);
 
-// ------------------------------------------------------------------ config
-require_once __DIR__ . '/config.php';
+ob_start();
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
 
-// FIX: fail loudly if config.php didn't give us a DB connection.
-if (!isset($conn) || !($conn instanceof mysqli)) {
+$reusablePath = __DIR__ . '/includes/reusable.php';
+if (!is_file($reusablePath)) {
     http_response_code(500);
-    die('config.php did not provide a $conn mysqli instance.');
+    exit('Sitemap unavailable.');
 }
 
-const DOMAIN            = 'https://cfcbazar.8bit.ca';
-const CHANGEFREQ        = 'weekly';
-const DEFAULT_PRIORITY  = '0.8';
-const HOMEPAGE_PRIORITY = '1.0';
+require_once $reusablePath;
+require_once __DIR__ . '/includes/settings_global.php';
 
-// FIX: centralised config. Anything matching these never appears in the
-// sitemap AND is also written to robots.txt, so the two can never drift.
-const EXCLUDED_BASENAMES = [
-    'admin.php',
-    'test.php',
-    'tmp.php',
-    'debug.php',
-    'scratch.php',
-];
-
-const DISALLOW_PATHS = [
-    'admin.php',
-    '/diy/*/admin.php',   // FIX: covers /diy/sky-fix/admin.php etc.
-    'includes/',
-    'private/',
-    'vendor/',
-    'system/',
-    'PHPMailer/',
-    'logs/',
-    'docker/',
-    'memory/',
-];
-
-$rootDir     = $_SERVER['DOCUMENT_ROOT'] ?? __DIR__;
-$sitemapFile = $rootDir . '/sitemap.xml';
-$robotsFile  = $rootDir . '/robots.txt';
-
-// ------------------------------------------------------------------ helpers
-
-/**
- * FIX: placeholder detector. Matches __FOO__, {foo}, %s, {{foo}}, TODO,
- * FIXME, and similar template leftovers that should never be public.
- */
-function is_placeholder(string $path): bool
-{
-    return (bool)preg_match(
-        '/(__[A-Z0-9_]+__|\{[^}]+\}|\{\{[^}]+\}\}|%[sd]|TODO|FIXME)/i',
-        $path
-    );
+while (ob_get_level() > 0) {
+    ob_end_clean();
 }
 
+$host = $_SERVER['HTTP_HOST'] ?? '';
+if (is_string($host) && $host !== '') {
+    $https = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+    $base = ($https ? 'https' : 'http') . '://' . $host;
+} elseif (defined('SITE_URL') && SITE_URL !== '') {
+    $base = rtrim((string) SITE_URL, '/');
+} else {
+    $base = 'https://cfcbazar.cloud-ip.cc';
+}
+
+$root = __DIR__;
+
 /**
- * FIX: canonicalize a path for sitemap purposes.
- *   /index.php          -> /
- *   /foo/index.php      -> /foo/
- *   /foo/index.php?x=1  -> /foo/
- *   /foo//bar           -> /foo/bar
- * Query strings and fragments are stripped — the sitemap should only
- * contain the canonical URL, not every query variation.
+ * Paths nginx denies, plus the private routes in robots.txt.
  */
-function canonical_path(string $path): string
+function sm_blocked(string $path): bool
 {
-    // Strip query + fragment
-    $path = preg_replace('/[?#].*$/', '', $path) ?? $path;
+    $path = strtolower(str_replace('\\', '/', $path));
+    $p = trim($path, '/');
+    if ($p === '') {
+        return false;
+    }
+    if (str_contains($p, '..') || str_contains($p, '__')) {
+        return true;
+    }
 
-    // Collapse duplicate slashes (but preserve a leading one)
-    $path = '/' . ltrim(preg_replace('#/+#', '/', $path) ?? $path, '/');
+    $deniedSegments = [
+        'includes', 'private', 'vendor', 'phpmailer', 'logs', 'docker',
+        'memory', 'system', 'node_modules', 'cgi-bin', 'backups', 'ebooks',
+    ];
+    $deniedFiles = [
+        'admin.php', 'login.php', 'logout.php', 'register.php', 'verify.php',
+        'forgot_password.php', 'mail.php', 'cron.php', 'cron_local.php',
+        'server.php', 'profile.php', 'pagename.php', 'sitemap.php',
+        'config.php', 'api.php', 'install.php', 'setup.php',
+    ];
 
-    // /index.php -> /
+    foreach (explode('/', $p) as $part) {
+        if ($part === '') {
+            continue;
+        }
+        if ($part[0] === '.' || str_starts_with($part, 'admin') || str_contains($part, 'backup')) {
+            return true;
+        }
+        if (in_array($part, $deniedSegments, true)) {
+            return true;
+        }
+    }
+
+    $baseName = basename($p);
+    if (in_array($baseName, $deniedFiles, true) || str_contains($baseName, 'form')) {
+        return true;
+    }
+
+    return false;
+}
+
+function sm_norm(string $path): string
+{
+    $path = str_replace('\\', '/', trim($path));
+    $path = preg_replace('#/+#', '/', $path) ?? $path;
+    if ($path === '' || $path === '/') {
+        return '/';
+    }
+    if ($path[0] !== '/') {
+        $path = '/' . $path;
+    }
     if ($path === '/index.php') {
         return '/';
     }
-    // /foo/index.php -> /foo/
-    if (preg_match('#^(/.*)/index\.php$#', $path, $m)) {
-        return rtrim($m[1], '/') . '/';
+    if (str_ends_with($path, '/index.php')) {
+        return substr($path, 0, -strlen('index.php'));
     }
     return $path;
 }
 
-/**
- * FIX: does this path match any robots.txt disallow rule?
- * Handles the "/diy/*/admin.php" wildcard form because robots.txt supports
- * "*" and we want the sitemap to respect the same rules.
- */
-function is_disallowed(string $path, array $rules): bool
+function sm_file(string $root, string $path): ?string
 {
-    foreach ($rules as $rule) {
-        $rule = '/' . ltrim($rule, '/');
-        // Convert robots wildcard to a regex.
-        $regex = '#^' . str_replace('\*', '.*', preg_quote($rule, '#')) . '#';
-        // robots.txt matching is prefix-based by default.
-        if (preg_match($regex, $path)) {
-            return true;
-        }
-        if (str_ends_with($rule, '/') && str_starts_with($path, $rule)) {
-            return true;
-        }
+    if ($path === '/') {
+        $file = $root . '/index.php';
+    } elseif (str_ends_with($path, '/')) {
+        $file = $root . '/' . trim($path, '/') . '/index.php';
+    } else {
+        $file = $root . $path;
     }
-    return false;
+    return is_file($file) ? $file : null;
 }
 
-/**
- * FIX: atomic write so a crash can't leave a half-written file.
- */
-function atomic_write(string $file, string $contents): void
-{
-    $tmp = tempnam(dirname($file), '.sitemap_');
-    if ($tmp === false) {
-        throw new RuntimeException("tempnam failed for $file");
+/** @var array<string,string> $locs path => lastmod */
+$locs = [];
+
+$add = static function (string $path) use (&$locs, $root): void {
+    $path = sm_norm($path);
+    if (sm_blocked($path)) {
+        return;
     }
-    if (file_put_contents($tmp, $contents, LOCK_EX) === false) {
-        @unlink($tmp);
-        throw new RuntimeException("write failed for $file");
+    $file = sm_file($root, $path);
+    if ($file === null) {
+        return;
     }
-    if (!@rename($tmp, $file)) {
-        @unlink($tmp);
-        throw new RuntimeException("rename failed for $file");
-    }
-}
+    $ts = filemtime($file);
+    $locs[$path] = ($ts !== false) ? gmdate('Y-m-d\TH:i:s\Z', $ts) : '';
+};
 
-// ------------------------------------------------------------------ fetch
-
-/**
- * Pull published rows from `pages`, canonicalize, filter, dedupe.
- * Returns a map of canonical-path => ['lastmod' => Y-m-d].
- */
-function getDynamicUrls(mysqli $conn): array
-{
-    $out = [];
-    $sql = "SELECT path, updated_at FROM pages WHERE status = 'published' ORDER BY path";
-    $result = $conn->query($sql);
-    if ($result === false) {
-        throw new RuntimeException('DB query failed: ' . $conn->error);
-    }
-
-    $skipped = 0;
-    while ($row = $result->fetch_assoc()) {
-        $raw = (string)$row['path'];
-
-        // FIX: skip placeholders like __URL__ before doing anything else.
-        if (is_placeholder($raw)) {
-            error_log("[sitemap] skipped placeholder path: $raw");
-            $skipped++;
-            continue;
-        }
-
-        $canonical = canonical_path($raw);
-
-        // FIX: skip scratch/test files and anything robots.txt forbids.
-        if (in_array(basename($canonical), EXCLUDED_BASENAMES, true)) {
-            $skipped++;
-            continue;
-        }
-        if (is_disallowed($canonical, DISALLOW_PATHS)) {
-            $skipped++;
-            continue;
-        }
-
-        // FIX: dedupe on the canonical form, not the raw path.
-        if (isset($out[$canonical])) {
-            // If a duplicate has a newer lastmod, keep the newer one.
-            $newDate = date('Y-m-d', strtotime((string)($row['updated_at'] ?: 'now')));
-            if ($newDate > $out[$canonical]['lastmod']) {
-                $out[$canonical]['lastmod'] = $newDate;
+if (isset($conn) && $conn instanceof mysqli) {
+    $sql = "SELECT path, slug FROM pages WHERE status = 'published' ORDER BY path ASC";
+    if ($res = $conn->query($sql)) {
+        while ($row = $res->fetch_assoc()) {
+            $path = trim((string) ($row['path'] ?? ''));
+            if ($path === '' && !empty($row['slug'])) {
+                $path = '/' . ltrim((string) $row['slug'], '/');
             }
-            $skipped++;
+            if ($path !== '') {
+                $add($path);
+            }
+        }
+        $res->free();
+    } else {
+        error_log('SITEMAP ERROR: Query failed: ' . $conn->error);
+    }
+}
+
+foreach (['/', '/about.php', '/contact.php', '/info.php', '/news.php', '/t.php', '/c.php', '/diy/', '/games/', '/help/', '/diy/news/'] as $path) {
+    $add($path);
+}
+
+$scanRoots = [
+    $root . '/diy' => '/diy/',
+    $root . '/games' => '/games/',
+    $root . '/help' => '/help/',
+];
+foreach ($scanRoots as $abs => $prefix) {
+    if (!is_dir($abs)) {
+        continue;
+    }
+    foreach (scandir($abs) ?: [] as $name) {
+        if ($name === '.' || $name === '..' || sm_blocked($prefix . $name . '/')) {
             continue;
         }
-
-        $out[$canonical] = [
-            'lastmod' => date('Y-m-d', strtotime((string)($row['updated_at'] ?: 'now'))),
-        ];
+        $child = $abs . '/' . $name;
+        if (!is_dir($child) || is_link($child)) {
+            continue;
+        }
+        $add($prefix . $name . '/');
+        if ($prefix === '/diy/' && $name === 'sky-fix') {
+            foreach (scandir($child) ?: [] as $article) {
+                if (!str_ends_with($article, '.php')) {
+                    continue;
+                }
+                $add('/diy/sky-fix/' . $article);
+            }
+        }
+        if ($prefix === '/diy/' && $name === 'survival') {
+            $add('/diy/survival/business.php');
+        }
     }
-
-    error_log(sprintf('[sitemap] published=%d, kept=%d, skipped=%d',
-        $result->num_rows, count($out), $skipped));
-
-    if ($out === []) {
-        throw new RuntimeException('No published pages returned — refusing to write empty sitemap.');
-    }
-    return $out;
 }
 
-// ------------------------------------------------------------------ emit
-
-function generateSitemap(array $pages, string $domain, string $file): void
-{
-    ksort($pages);
-
-    $xml  = '<?xml version="1.0" encoding="UTF-8"?>' . PHP_EOL;
-    $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . PHP_EOL;
-
-    foreach ($pages as $path => $meta) {
-        $loc = $domain . $path;
-        $pri = ($path === '/') ? HOMEPAGE_PRIORITY : DEFAULT_PRIORITY;
-
-        $xml .= "  <url>" . PHP_EOL;
-        $xml .= '    <loc>'        . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>' . PHP_EOL;
-        $xml .= '    <lastmod>'    . htmlspecialchars($meta['lastmod'], ENT_XML1, 'UTF-8')       . '</lastmod>' . PHP_EOL;
-        $xml .= '    <changefreq>' . CHANGEFREQ                                                  . '</changefreq>' . PHP_EOL;
-        $xml .= '    <priority>'   . $pri                                                        . '</priority>' . PHP_EOL;
-        $xml .= "  </url>" . PHP_EOL;
+uksort($locs, static function (string $a, string $b): int {
+    if ($a === '/') {
+        return -1;
     }
-    $xml .= '</urlset>' . PHP_EOL;
-
-    atomic_write($file, $xml);
-}
-
-function generateRobotsTxt(string $domain, array $disallowPaths, string $file): void
-{
-    $lines = ["User-agent: *", "Allow: /"];
-    foreach ($disallowPaths as $p) {
-        $p = '/' . ltrim($p, '/');   // FIX: normalise so we never emit "//"
-        $lines[] = "Disallow: $p";
+    if ($b === '/') {
+        return 1;
     }
-    $lines[] = "Sitemap: $domain/sitemap.xml";
+    return strcmp($a, $b);
+});
 
-    atomic_write($file, implode(PHP_EOL, $lines) . PHP_EOL);
+$xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+$xml .= "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
+foreach ($locs as $path => $lastmod) {
+    $loc = $base . ($path === '/' ? '/' : $path);
+    $priority = $path === '/' ? '1.0' : '0.8';
+    $xml .= "  <url>\n";
+    $xml .= '    <loc>' . htmlspecialchars($loc, ENT_XML1 | ENT_QUOTES, 'UTF-8') . "</loc>\n";
+    if ($lastmod !== '') {
+        $xml .= '    <lastmod>' . $lastmod . "</lastmod>\n";
+    }
+    $xml .= "    <changefreq>weekly</changefreq>\n";
+    $xml .= '    <priority>' . $priority . "</priority>\n";
+    $xml .= "  </url>\n";
+}
+$xml .= "</urlset>\n";
+
+$static = $root . '/sitemap.xml';
+if ((is_file($static) && is_writable($static)) || is_writable($root)) {
+    @file_put_contents($static, $xml, LOCK_EX);
 }
 
-// ------------------------------------------------------------------ main
-
-try {
-    $pages = getDynamicUrls($conn);
-    generateSitemap($pages, DOMAIN, $sitemapFile);
-    generateRobotsTxt(DOMAIN, DISALLOW_PATHS, $robotsFile);
-
-    echo 'sitemap.xml written: ' . count($pages) . ' URLs<br>';
-    echo 'robots.txt written<br>';
-} catch (Throwable $e) {
-    http_response_code(500);
-    error_log('[sitemap] ' . $e->getMessage());
-    echo 'Error generating sitemap: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
-} finally {
-    $conn->close();
-}
+header('Content-Type: application/xml; charset=UTF-8');
+echo $xml;
+exit;
